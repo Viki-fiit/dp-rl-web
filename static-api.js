@@ -156,9 +156,29 @@
   let _manifestP = null;
   const _jsonCache = new Map();
 
+  // Rozloženie súborov sa zistí automaticky:
+  //   "data/manifest.json" existuje  -> štandardné rozloženie data/<env>/<mód>/...
+  //   inak                           -> "ploché": manifest.json a priečinky priamo v koreni
+  //                                     a priečinky módov simple (dense, justright, ...) bez "simple/".
+  let _baseP = null;
+  function detectBase() {
+    if (!_baseP) {
+      _baseP = fetch("data/manifest.json", { cache: "force-cache" })
+        .then(r => (r.ok ? "data/" : ""))
+        .catch(() => "");
+    }
+    return _baseP;
+  }
+  function urlFor(base, path) {
+    if (base === "data/") return "data/" + path;
+    return path.startsWith("simple/") ? path.slice("simple/".length) : path;
+  }
+
   function getJSON(path) {
     if (!_jsonCache.has(path)) {
-      _jsonCache.set(path, fetch(`${DATA_BASE}/${path}`, { cache: "force-cache" }).then(r => {
+      _jsonCache.set(path, detectBase().then(base =>
+        fetch(urlFor(base, path), { cache: "force-cache" })
+      ).then(r => {
         if (!r.ok) throw new HttpError(404, `Súbor ${path} neexistuje`);
         return r.json();
       }));
