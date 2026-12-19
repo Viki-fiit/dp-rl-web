@@ -1,0 +1,2598 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RL GridAgent – Diplomová práca</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="style.css">
+  <style>
+/* ── Collapsible sections ── */
+.collapsible-section{border-top:1px solid var(--border)}.collapsible-section:first-child{border-top:none}.collapsible-btn{display:flex;align-items:center;justify-content:space-between;width:100%;padding:10px 16px;background:none;border:none;cursor:pointer;color:var(--ink1);font-family:inherit;text-align:left;transition:background .15s}.collapsible-btn:hover{background:var(--surface2,rgba(0,0,0,.04))}.collapse-icon{font-size:1.1rem;color:var(--muted);transition:transform .2s ease;line-height:1;margin-left:6px;flex-shrink:0}.collapsible-section.collapsed .collapse-icon{transform:rotate(-90deg)}.collapsible-body{overflow:hidden;transition:max-height .25s ease,opacity .2s ease;max-height:600px;opacity:1}.collapsible-section.collapsed .collapsible-body{max-height:0!important;opacity:0;pointer-events:none}
+/* ── Network tab ── */
+.net-section{padding:10px 16px;border-top:1px solid var(--border)}.net-section:first-child{border-top:none}.net-section-title{font-size:.72rem;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-bottom:8px}.net-input-grid{display:flex;flex-direction:column;gap:4px}.net-input-row{display:grid;grid-template-columns:90px 1fr 48px;align-items:center;gap:6px;font-size:.79rem}.net-input-name{color:var(--muted);font-size:.74rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.net-input-bar-wrap{height:6px;background:var(--surface2,var(--border));border-radius:3px;overflow:hidden}.net-input-bar{height:100%;background:var(--accent,#2a78d6);border-radius:3px;transition:width .3s ease}.net-input-val{text-align:right;font-family:var(--mono);font-size:.76rem;color:var(--ink2)}.net-input-placeholder{color:var(--muted);font-size:.80rem;padding:6px 0}.net-out-row{display:grid;grid-template-columns:70px 1fr 52px 52px;align-items:center;gap:6px;font-size:.79rem;padding:3px 0;border-radius:4px}.net-out-row.best-action{background:rgba(42,120,214,.08);padding:3px 4px;margin:0 -4px}.net-out-label{font-weight:600;color:var(--ink2);font-size:.76rem}.net-out-bar-wrap{height:6px;background:var(--surface2,var(--border));border-radius:3px;overflow:hidden}.net-out-bar{height:100%;background:var(--accent,#2a78d6);border-radius:3px;transition:width .3s ease}.net-out-row.best-action .net-out-bar{background:#16a34a}.net-out-logit{text-align:right;font-family:var(--mono);font-size:.72rem;color:var(--muted)}.net-out-prob{text-align:right;font-family:var(--mono);font-size:.76rem;color:var(--ink2);font-weight:600}
+/* ── Net theory ── */
+.net-arch-table{display:flex;flex-direction:column;gap:2px;margin-bottom:10px;font-size:.76rem}.net-arch-row{display:grid;grid-template-columns:72px 52px 64px 1fr;gap:6px;padding:4px 6px;border-radius:4px;align-items:center}.net-arch-header{font-weight:600;font-size:.68rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);border-bottom:1px solid var(--border);padding-bottom:4px;margin-bottom:2px}.net-arch-input{background:rgba(42,120,214,.07);border-left:2px solid #2a78d6}.net-arch-output{background:rgba(22,163,74,.07);border-left:2px solid #16a34a}.net-arch-row:not(.net-arch-header):not(.net-arch-input):not(.net-arch-output){background:var(--surface2,rgba(0,0,0,.03));border-left:2px solid var(--muted)}.net-theory-block{margin-top:12px;padding-top:10px;border-top:1px solid var(--border)}.net-theory-title{font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--ink1);margin-bottom:5px}.net-theory-formula{font-family:var(--mono);font-size:.76rem;line-height:1.8;color:var(--ink1);background:var(--surface2,rgba(0,0,0,.04));border-radius:6px;padding:8px 10px;margin-bottom:6px;overflow-x:auto}.net-theory-desc{font-size:.78rem;color:var(--ink2);line-height:1.6}
+/* ── Forward-pass Network tab ── */
+.fpnet-layout{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+@media(max-width:860px){.fpnet-layout{grid-template-columns:1fr}}
+.fpnet-left,.fpnet-right{display:flex;flex-direction:column;gap:0}
+
+/* Krok-karty: bez tieňa, jednoduchá ramcekova separácia */
+.fpnet-step-card{
+  transition:opacity .25s,border-color .25s;
+  border-left:3px solid transparent !important;
+  border-radius:0 !important;
+  box-shadow:none !important;
+}
+.fpnet-step-card.fpnet-active{
+  opacity:1!important;
+  border-left-color:var(--accent2,#eb6834) !important;
+}
+.fpnet-step-card.fpnet-done{
+  opacity:1!important;
+  border-left-color:var(--border) !important;
+}
+
+/* Nadpisy krokov — bez krúžka */
+.fpnet-step-header{
+  display:flex;
+  align-items:baseline;
+  gap:8px;
+  margin-bottom:4px;
+}
+/* Namiesto modré kolieska — jednoduché šedé číslo */
+.fpnet-step-num{
+  display:inline-block;
+  font-size:.68rem;
+  font-weight:600;
+  font-family:var(--mono);
+  color:var(--muted);
+  letter-spacing:.04em;
+  min-width:16px;
+}
+.fpnet-step-card.fpnet-active .fpnet-step-num{color:var(--accent2,#eb6834)}
+.fpnet-step-card.fpnet-done   .fpnet-step-num{color:var(--muted)}
+
+.fpnet-step-title{font-weight:500;font-size:.84rem;color:var(--ink)}
+
+/* Neuróny v mriežke */
+.fpnet-neuron-cell{
+  height:22px;
+  border-radius:2px;
+  border:1px solid var(--border);
+  background:var(--bg);
+  display:flex;align-items:center;justify-content:center;
+  font-size:.6rem;font-family:var(--mono);color:var(--muted);
+  transition:background .2s,color .2s,border-color .2s;
+  cursor:default;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
+}
+.fpnet-neuron-cell.active{background:var(--accent,#2a78d6);border-color:var(--accent,#2a78d6);color:#fff}
+.fpnet-neuron-cell.done{background:rgba(42,120,214,.1);border-color:rgba(42,120,214,.25);color:var(--ink2)}
+
+/* Slab — flat sekcia bez karty */
+.fpnet-slab{
+  padding:12px 0 12px 12px;
+  border-bottom:1px solid var(--border);
+  background:none;
+  box-shadow:none;
+  border-radius:0;
+  border-top:none;
+  border-right:none;
+  border-left:3px solid transparent;
+}
+.fpnet-slab:last-child{border-bottom:none}
+.fpnet-step-card.fpnet-active.fpnet-slab{
+  border-left-color:var(--accent2,#eb6834);
+  opacity:1 !important;
+}
+.fpnet-step-card.fpnet-done.fpnet-slab{
+  border-left-color:var(--border);
+  opacity:1 !important;
+}
+
+/* Pruh-riadky pre logity/probs */
+.fpnet-bar-row{display:grid;grid-template-columns:64px 1fr 52px 52px;align-items:center;gap:6px;font-size:.8rem;padding:3px 0}
+.fpnet-bar-row.best{
+  border-left:2px solid var(--good,#006300);
+  padding-left:5px;margin-left:-7px;
+}
+.fpnet-bar-wrap{height:5px;background:var(--border);border-radius:2px;overflow:hidden}
+.fpnet-bar{height:100%;background:var(--accent,#2a78d6);border-radius:2px;transition:width .5s ease}
+.fpnet-bar-row.best .fpnet-bar{background:var(--good,#006300)}
+.fpnet-label{font-weight:500;color:var(--ink2);font-size:.77rem}
+.fpnet-val{text-align:right;font-family:var(--mono);font-size:.72rem;color:var(--muted)}
+.fpnet-prob{text-align:right;font-family:var(--mono);font-size:.78rem;font-weight:600;color:var(--ink)}
+  </style>
+<script src="i18n-en.js"></script>
+<script src="i18n.js"></script>
+</head>
+<body>
+
+<header class="site-header">
+  <div class="header-inner">
+    <div>
+      <h1>Ako sa rozhoduje RL agent?</h1>
+      <p class="subtitle">Interaktívna vizualizácia politiky agenta natrénovaného pomocou PPO algoritmu</p>
+    </div>
+    <div class="header-meta">
+      <span class="badge">GridAgent 8×8</span>
+      <span class="badge">STU FIIT</span>
+      <span class="badge badge-model" id="model-badge">🟢 Jednoduché · Vyvážená</span>
+      <div class="lang-switcher" role="group" aria-label="Jazyk / Language">
+        <button class="lang-btn" data-lang="sk" type="button">SK</button>
+        <button class="lang-btn" data-lang="en" type="button">EN</button>
+      </div>
+      <button class="quiz-open-btn" id="quizHeaderBtn" type="button" hidden>📝 Záverečný kvíz</button>
+    </div>
+  </div>
+</header>
+
+<main>
+
+  <!-- ══ NAV TABS ══ -->
+  <nav class="page-tabs">
+    <button class="page-tab active" data-page="training">📈 Priebeh učenia</button>
+    <button class="page-tab" data-page="network">🧠 Sieť</button>
+    <button class="page-tab" data-page="simulate">▶ Simulácia</button>
+    <button class="page-tab" data-page="compare-algo">🔀 Porovnanie algoritmov</button>
+    <button class="page-tab" data-page="blind">👁 Slepý agent</button>
+    <button class="page-tab" data-page="marl">🎮 MARL</button>
+    <button class="page-tab" data-page="coop">🤝 Kooperácia</button>
+  </nav>
+
+  <!-- ══════════════════════════════════════════════════════
+       PAGE 1 — POLICY
+  ══════════════════════════════════════════════════════ -->
+  <div class="page-panel" id="page-policy" style="display:none">
+    <div class="panel-layout">
+
+      <!-- left: canvas -->
+      <div class="canvas-col">
+        <div class="card canvas-card">
+          <div class="card-header">
+            <span class="card-title">Politika π(a|s)</span>
+            <span class="card-hint">Myš nad bunkou = detail · Klik = zamknúť výber</span>
+          </div>
+          <canvas id="policyCanvas"></canvas>
+          <div class="canvas-footer" id="polHoverInfo">— prejdi myšou nad bunku —</div>
+          <!-- Colorbar (visible only in heatmap/both mode) -->
+          <div class="colorbar-row" id="pol-colorbar-row" style="display:none">
+            <span class="colorbar-label">nízka V(s)</span>
+            <div class="colorbar"></div>
+            <span class="colorbar-label">vysoká V(s)</span>
+          </div>
+          <!-- View mode toggle -->
+          <div class="view-toggle-row">
+            <span class="field-label" style="font-size:0.72rem;white-space:nowrap">Zobrazenie:</span>
+            <div class="view-toggle-group" id="polViewToggle">
+              <button class="view-toggle-btn active" data-view="arrows" title="Len šípky politiky">🏹 Šípky</button>
+              <button class="view-toggle-btn" data-view="heatmap" title="Len hodnotová funkcia V(s)">🌡 V(s)</button>
+              <button class="view-toggle-btn" data-view="both" title="Šípky + V(s) heatmapa">🔀 Oboje</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card mode-card">
+          <label class="field-label" for="reward-mode">Odmeňovacia funkcia</label>
+          <select id="reward-mode" class="select">
+            <option value="dense">Hustá – častá spätná väzba</option>
+            <option value="too_dense">Príliš hustá – odmena za každý krok</option>
+            <option value="justright" selected>Vyvážená – malý trest za krok</option>
+            <option value="sparse">Riedka – odmena iba za cieľ</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- right: inspector -->
+      <div class="inspector-col">
+        <div class="card inspector-card">
+          <div class="card-header"><span class="card-title">Inšpektor bunky</span></div>
+
+          <div class="stat-row">
+            <div class="stat"><div class="stat-label">Pozícia</div><div class="stat-value mono" id="pol-pos">—</div></div>
+            <div class="stat"><div class="stat-label">Typ bunky</div><div class="stat-value" id="pol-type">—</div></div>
+          </div>
+
+          <div class="section-label">Pravdepodobnosti akcií π(a|s)</div>
+          <!-- ① Vstupný vektor -->
+<div class="dp-section-title">① Vstup agenta</div>
+<div id="pol-obs-grid" class="dp-obs-grid"></div>
+
+<!-- ② Architektúra siete -->
+<div class="dp-section-title">② Sieť (PPO – aktér)</div>
+<div class="dp-net-diagram">
+  <div class="dp-layer dp-layer-in" id="dp-input-label">4<br><span>vstupy</span></div>
+  <div class="dp-arrow">→</div>
+  <div class="dp-layer dp-layer-h">128<br><span>SiLU</span></div>
+  <div class="dp-arrow">→</div>
+  <div class="dp-layer dp-layer-h">128<br><span>SiLU</span></div>
+  <div class="dp-arrow">→</div>
+  <div class="dp-layer dp-layer-out">4<br><span>logity</span></div>
+</div>
+
+<!-- ③ Logity → softmax -->
+<div class="dp-section-title">③ Logity → softmax → akcia</div>
+          <div id="pol-action-bars">
+            <div class="empty-hint">Kliknite na bunku v mriežke</div>
+          </div>
+
+          <div class="info-box" id="pol-info-box">
+            Šípka v každej bunke zobrazuje <strong>najpravdepodobnejšiu akciu</strong> podľa naučenej politiky.
+          </div>
+
+          <div class="section-label">Nastavenie pozícií</div>
+          <div class="pos-grid">
+            <div class="pos-group">
+              <span class="pos-label">Agent</span>
+              <div class="pos-inputs">
+                <label>X <input type="number" id="agent-x" min="0" max="7" value="2" class="num-input"></label>
+                <label>Y <input type="number" id="agent-y" min="0" max="7" value="2" class="num-input"></label>
+              </div>
+            </div>
+            <div class="pos-group">
+              <span class="pos-label">Cieľ</span>
+              <div class="pos-inputs">
+                <label>X <input type="number" id="goal-x" min="0" max="7" value="5" class="num-input"></label>
+                <label>Y <input type="number" id="goal-y" min="0" max="7" value="5" class="num-input"></label>
+              </div>
+            </div>
+          </div>
+          <button id="set-positions" class="btn btn-primary" style="width:100%;margin-top:8px">Nastaviť polohu</button>
+
+          <div class="legend-row">
+            <div class="legend-item"><div class="legend-dot" style="background:var(--agent)"></div>Agent</div>
+            <div class="legend-item"><div class="legend-dot" style="background:var(--goal)"></div>Cieľ</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════════════════
+       PAGE 2 — TRAINING
+  ══════════════════════════════════════════════════════ -->
+  <div class="page-panel active" id="page-training">
+<details class="theory-box" open><summary>📖 Teória jednoducho</summary><div class="theory-body">
+<h4>Čo tu vidíš</h4>
+<p>Agent (modrá bodka) sa na mriežke 8×8 učí nájsť cieľ (zelené <b>G</b>). Šípka v každej bunke ukazuje, kam by agent z tejto bunky šiel — to je jeho <b>politika π</b>. Posuvníkom meníš <b>kontrolný bod</b> (uložený stav siete počas tréningu) a vidíš, ako sa náhodné šípky postupne menia na cestu k cieľu.</p>
+<h4>Základné pojmy</h4>
+<ul>
+<li><b>Stav</b> je to, čo agent vie o situácii (kde je a kde je cieľ). <b>Akcia</b> je jeho krok: hore, dole, vľavo alebo vpravo.</li>
+<li><b>Odmena</b> je číslo, ktoré agent dostane po kroku (napr. +10 za cieľ, −0,01 za každý krok). Agent nehľadá jednu odmenu, ale čo najväčší <b>súčet odmien</b> do konca epizódy. Vzdialené odmeny sa znižujú faktorom γ = 0,99, takže skorší cieľ je lepší ako neskorší.</li>
+<li><b>Politika π(a|s)</b> je pre každý stav rozdelenie pravdepodobností akcií. Šípka ukazuje najpravdepodobnejšiu akciu.</li>
+<li><b>Entropia H(π)</b> meria neistotu agenta: vysoká znamená, že váha medzi akciami; nízka, že je si istý. Na začiatku tréningu je vysoká, neskôr klesá.</li>
+<li><b>Hodnota V(s)</b> je odmena, ktorú agent z danej bunky očakáva do konca epizódy. Bunky blízko cieľa majú vyššiu hodnotu (zapni zobrazenie „V(s)“).</li>
+</ul>
+<h4>Ako sa agent učí</h4>
+<p>Agent hrá veľa epizód, zistí, ktoré akcie priniesli vyššiu odmenu, a ich pravdepodobnosť zvýši. Algoritmus <b>PPO</b> (angl. Proximal Policy Optimization, t. j. optimalizácia politiky v malých krokoch) pritom obmedzí, ako veľmi sa politika zmení naraz (ε = 0,2), aby sa už naučené nepokazilo.</p>
+<h4>Štyri odmeňovacie funkcie (podzáložka „Porovnanie módov“)</h4>
+<p>Cieľ dáva vždy rovnakú odmenu; líši sa len odmena za krok. <b>Príliš hustá</b> (+0,5 za krok): kroky sa oplatia samy osebe, agent blúdi. <b>Hustá</b> (+0,01): agent cieľ nájde, ale nemá dôvod sa ponáhľať. <b>Vyvážená</b> (−0,01): každý krok trochu stojí, agent hľadá najkratšiu cestu. <b>Riedka</b> (0): odmena len za cieľ — správne, ale učenie je pomalšie, lebo agent dlho nedostáva spätnú väzbu.</p>
+<p class="theory-links">Ďalej: <a href="#" class="goto" data-goto="network">ako sieť z polohy vypočíta šípku</a> · <a href="#" class="goto" data-goto="simulate">ako agent prejde celú epizódu</a> · <a href="#" class="goto" data-goto="compare-algo">ako si vedie oproti klasickým algoritmom</a></p></div></details>
+
+
+    <!-- Sub-tabs: Single / Compare -->
+    <div class="sub-tabs">
+      <button class="sub-tab active" data-sub="single">Jeden mód</button>
+      <button class="sub-tab" data-sub="compare">Porovnanie módov</button>
+    </div>
+
+    <!-- ── Single mode ── -->
+    <div class="sub-panel active" id="sub-single">
+      <div class="panel-layout">
+
+        <div class="canvas-col">
+          <div class="card canvas-card">
+            <div class="card-header">
+              <span class="card-title">Evolúcia politiky</span>
+              <span class="card-hint" id="anim-phase-label">Posuvník alebo Prehrať</span>
+            </div>
+            <canvas id="trainCanvas"></canvas>
+            <div class="canvas-footer" id="trainHoverInfo">— prejdi myšou nad bunku —</div>
+            <!-- View mode toggle (zdieľaný s policy tab) -->
+            <div class="view-toggle-row">
+              <span class="field-label" style="font-size:0.72rem;white-space:nowrap">Zobrazenie:</span>
+              <div class="view-toggle-group" id="trainViewToggle">
+                <button class="view-toggle-btn active" data-view="arrows">🏹 Šípky</button>
+                <button class="view-toggle-btn" data-view="heatmap">🌡 V(s)</button>
+                <button class="view-toggle-btn" data-view="both">🔀 Oboje</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Pozície agenta a cieľa — pod gridom -->
+          <div class="card" style="margin-top:8px;padding:14px 16px">
+            <div class="section-label" style="margin:0 0 8px">Pozície agenta a cieľa</div>
+            <div class="pos-grid">
+              <div class="pos-group">
+                <span class="pos-label">Agent</span>
+                <div class="pos-inputs">
+                  <label>X <input type="number" id="train-agent-x" min="0" max="7" value="2" class="num-input"></label>
+                  <label>Y <input type="number" id="train-agent-y" min="0" max="7" value="2" class="num-input"></label>
+                </div>
+              </div>
+              <div class="pos-group">
+                <span class="pos-label">Cieľ</span>
+                <div class="pos-inputs">
+                  <label>X <input type="number" id="train-goal-x" min="0" max="7" value="5" class="num-input"></label>
+                  <label>Y <input type="number" id="train-goal-y" min="0" max="7" value="5" class="num-input"></label>
+                </div>
+              </div>
+            </div>
+            <button id="set-positions-train" class="btn btn-primary" style="width:100%;margin-top:8px">Nastaviť polohu</button>
+          </div>
+
+          <!-- Entropy sparkline -->
+          <div class="card entropy-card">
+            <div class="card-header">
+              <span class="card-title">Entropia politiky H(π)</span>
+              <span class="card-hint">Miera neistoty agenta pri rozhodovaní</span>
+            </div>
+            <div class="entropy-body">
+              <canvas id="entropyChart" style="height:80px;max-height:80px"></canvas>
+              <div class="entropy-legend">
+                <div class="entropy-now">Aktuálna: <span id="entropy-val" class="mono">—</span></div>
+                <div class="entropy-hint">Vysoká H → agent váha · Nízka H → je si istý</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="inspector-col">
+          <div class="card">
+            <div class="card-header"><span class="card-title">Priebeh učenia</span></div>
+
+            <!-- Odmeňovacia funkcia -->
+            <div style="padding:10px 16px 0">
+              <label class="field-label" for="train-mode-select">Odmeňovacia funkcia</label>
+              <select id="train-mode-select" class="select" style="margin-top:4px">
+                <option value="dense">Hustá</option>
+                <option value="too_dense">Príliš hustá</option>
+                <option value="justright" selected>Vyvážená</option>
+                <option value="sparse">Riedka</option>
+              </select>
+            </div>
+
+            <!-- Checkpoint + stats (vždy viditeľné) -->
+            <div class="checkpoint-info">
+              <div class="stat-row" style="margin-top:6px">
+                <div class="stat">
+                  <div class="stat-label">Kontrolný bod</div>
+                  <div class="stat-value mono"><span id="checkpoint-number">1</span> / <span id="checkpoint-total">50</span></div>
+                </div>
+                <div class="stat">
+                  <div class="stat-label">Krok tréningu</div>
+                  <div class="stat-value mono" id="step-value">—</div>
+                </div>
+              </div>
+              <div class="stat-row" style="border-top:none;padding-top:0">
+                <div class="stat">
+                  <div class="stat-label">Entropia H(π)</div>
+                  <div class="stat-value mono" id="stat-entropy">—</div>
+                </div>
+                <div class="stat">
+                  <div class="stat-label">Prvé dosiahnutie cieľa</div>
+                  <div class="stat-value good mono" id="stat-first-success">—</div>
+                </div>
+              </div>
+
+              <div class="slider-wrap">
+                <button id="step-left" class="btn btn-icon">◀</button>
+                <input type="range" id="training-step" min="0" max="49" value="0" step="1" class="slider">
+                <button id="step-right" class="btn btn-icon">▶</button>
+              </div>
+
+              <!-- Animation controls -->
+              <div class="anim-controls">
+                <button class="btn btn-primary" id="btnAnimate">▶ Prehrať učenie</button>
+                <div class="speed-wrap">
+                  <span class="field-label">Snímky/s</span>
+                  <input type="range" id="animSpeed" min="1" max="10" value="3" class="slider" style="width:70px">
+                  <span class="mono" id="animSpeedVal" style="font-size:0.78rem;color:var(--ink2)">3</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- ▼ COLLAPSIBLE: Kumulatívna odmena -->
+            <div class="collapsible-section" id="csec-chart">
+              <button class="collapsible-btn" data-target="csec-chart">
+                <span class="field-label">Kumulatívna odmena</span>
+                <span class="collapse-icon">▾</span>
+              </button>
+              <div class="collapsible-body">
+                <div class="chart-wrap" style="padding:0 16px">
+                  <canvas id="reward-chart"></canvas>
+                </div>
+                <div class="info-box" id="training-info-box" style="margin:4px 16px 4px">
+                  Graf zobrazuje <strong>priemernú kumulatívnu odmenu</strong> počas tréningu. Stlač <em>Prehrať učenie</em> pre animáciu.
+                </div>
+              </div>
+            </div>
+
+            <!-- Detail bunky -->
+            <div class="section-label" style="margin-top:4px">Detail bunky <span style="font-weight:400;color:var(--muted)">(klik na bunku)</span></div>
+            <div style="padding:0 16px 4px">
+              <div class="stat-row" style="border:none;padding:0;gap:8px;grid-template-columns:1fr 1fr">
+                <div class="stat"><div class="stat-label">Bunka</div><div class="stat-value mono" id="train-cell-pos">—</div></div>
+                <div class="stat"><div class="stat-label">V(s)</div><div class="stat-value mono" id="train-cell-v">—</div></div>
+              </div>
+              <div class="stat-row" style="border:none;padding:4px 0 0;gap:8px;grid-template-columns:1fr 1fr">
+                <div class="stat"><div class="stat-label">V max</div><div class="stat-value good mono" id="train-val-max">—</div></div>
+                <div class="stat"><div class="stat-label">V min</div><div class="stat-value crit mono" id="train-val-min">—</div></div>
+              </div>
+            </div>
+
+            <!-- ▼ COLLAPSIBLE: Pravdepodobnosti akcií -->
+            <div class="collapsible-section" id="csec-actions">
+              <button class="collapsible-btn" data-target="csec-actions">
+                <span class="field-label">Pravdepodobnosti akcií π(a|s)</span>
+                <span class="collapse-icon">▾</span>
+              </button>
+              <div class="collapsible-body" style="padding:0 16px 12px" id="train-action-bars">
+                <div class="empty-hint">Kliknite na bunku v mriežke</div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Compare mode: four grids side by side ── -->
+    <div class="sub-panel" id="sub-compare">
+      <div class="compare-header">
+        <div class="stat-row" style="border:none;padding:0;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:12px">
+          <div class="stat"><div class="stat-label">Kontrolný bod</div><div class="stat-value mono"><span id="cmp-cp">1</span> / <span id="cmp-total">50</span></div></div>
+          <div class="stat"><div class="stat-label">Krok</div><div class="stat-value mono" id="cmp-step">—</div></div>
+          <div class="stat" style="grid-column:span 1">
+            <div class="stat-label">Animácia</div>
+            <button class="btn btn-primary" id="btnCmpAnimate" style="width:100%;margin-top:2px;padding:4px 8px;font-size:0.78rem">▶ Prehrať</button>
+          </div>
+        </div>
+        <div class="slider-wrap" style="padding:0 0 12px">
+          <button id="cmp-left" class="btn btn-icon">◀</button>
+          <input type="range" id="cmp-slider" min="0" max="49" value="0" step="1" class="slider">
+          <button id="cmp-right" class="btn btn-icon">▶</button>
+        </div>
+      </div>
+
+      <div class="compare-grids compare-grids-4">
+        <div class="cmp-col">
+          <div class="cmp-label toodense-label">Príliš hustá</div>
+          <div class="card canvas-card"><canvas id="cmpTooDenseCanvas"></canvas></div>
+          <div class="card entropy-mini"><span class="field-label">H(π)</span> <span class="mono" id="cmp-h-toodense">—</span> · <span class="field-label">Odmena</span> <span class="mono" id="cmp-r-toodense">—</span></div>
+        </div>
+        <div class="cmp-col">
+          <div class="cmp-label dense-label">Hustá</div>
+          <div class="card canvas-card"><canvas id="cmpDenseCanvas"></canvas></div>
+          <div class="card entropy-mini"><span class="field-label">H(π)</span> <span class="mono" id="cmp-h-dense">—</span> · <span class="field-label">Odmena</span> <span class="mono" id="cmp-r-dense">—</span></div>
+        </div>
+        <div class="cmp-col">
+          <div class="cmp-label jr-label">Vyvážená</div>
+          <div class="card canvas-card"><canvas id="cmpJrCanvas"></canvas></div>
+          <div class="card entropy-mini"><span class="field-label">H(π)</span> <span class="mono" id="cmp-h-jr">—</span> · <span class="field-label">Odmena</span> <span class="mono" id="cmp-r-jr">—</span></div>
+        </div>
+        <div class="cmp-col">
+          <div class="cmp-label sparse-label">Riedka</div>
+          <div class="card canvas-card"><canvas id="cmpSparseCanvas"></canvas></div>
+          <div class="card entropy-mini"><span class="field-label">H(π)</span> <span class="mono" id="cmp-h-sparse">—</span> · <span class="field-label">Odmena</span> <span class="mono" id="cmp-r-sparse">—</span></div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:14px;padding:14px 16px">
+        <div class="card-header" style="padding:0 0 10px;border:none"><span class="card-title">Porovnanie kumulatívnych odmien</span></div>
+        <div style="max-height:200px"><canvas id="cmp-chart"></canvas></div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ══════════════════════════════════════════════════════
+       PAGE 3 — VALUE FUNCTION
+  ══════════════════════════════════════════════════════ -->
+  <div class="page-panel" id="page-value" style="display:none">
+    <div class="panel-layout">
+
+      <div class="canvas-col">
+        <div class="card canvas-card">
+          <div class="card-header">
+            <span class="card-title">Hodnotová funkcia V(s)</span>
+            <select id="value-mode-select" class="select select-sm" style="margin-left:auto">
+              <option value="dense">Hustá</option>
+              <option value="too_dense">Príliš hustá</option>
+              <option value="justright" selected>Vyvážená</option>
+              <option value="sparse">Riedka</option>
+            </select>
+          </div>
+          <canvas id="valueCanvas"></canvas>
+          <div class="canvas-footer" id="valHoverInfo">— prejdi myšou nad bunku —</div>
+          <div class="colorbar-row">
+            <span class="colorbar-label">nízka V(s)</span>
+            <div class="colorbar"></div>
+            <span class="colorbar-label">vysoká V(s)</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="inspector-col">
+        <div class="card inspector-card">
+          <div class="card-header"><span class="card-title">Detail hodnoty</span></div>
+
+          <div class="stat-row">
+            <div class="stat"><div class="stat-label">Bunka</div><div class="stat-value mono" id="val-pos">—</div></div>
+            <div class="stat"><div class="stat-label">V(s)</div><div class="stat-value mono" id="val-v">—</div></div>
+          </div>
+          <div class="stat-row">
+            <div class="stat"><div class="stat-label">Maximum</div><div class="stat-value good mono" id="val-max">—</div></div>
+            <div class="stat"><div class="stat-label">Minimum</div><div class="stat-value crit mono" id="val-min">—</div></div>
+          </div>
+
+          <div class="info-box">
+            <strong>V(s)</strong> = očakávaná suma budúcich odmien z tohto stavu pri aktuálnej politike.<br><br>
+            Bunky blízko cieľa → vysoké V(s). Pasce a slepé uličky → nízke V(s).
+          </div>
+
+          <div class="legend-row">
+            <div class="legend-item"><div class="legend-dot" style="background:#cde2fb"></div>Nízka hodnota</div>
+            <div class="legend-item"><div class="legend-dot" style="background:#1c5cab"></div>Vysoká hodnota</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════════════════
+       PAGE 4 — SIMULATION
+  ══════════════════════════════════════════════════════ -->
+  <div class="page-panel" id="page-simulate">
+<details class="theory-box" open><summary>📖 Teória jednoducho</summary><div class="theory-body">
+<h4>Epizóda krok za krokom</h4>
+<p><b>Epizóda</b> je jeden pokus agenta od štartu po koniec (cieľ, pasca alebo limit krokov). V každom kroku sa opakuje to isté: agent dostane <b>pozorovanie</b>, sieť z neho vypočíta <b>akciu</b>, prostredie posunie agenta a vráti <b>odmenu</b>. Súčet týchto odmien je <b>kumulatívna odmena</b>, ktorú vidíš v paneli vpravo.</p>
+<h4>Prečo sa agent niekedy zacyklí</h4>
+<p>Politika je funkcia: rovnaký vstup dáva rovnakú akciu. Ak sa agent vráti na bunku, na ktorej už bol, rozhodne sa rovnako a zacyklí sa. Preto ukazujeme hlásenie „Zistená slučka“. Slepý agent s pamäťou (<a href="#" class="goto" data-goto="blind">záložka Slepý agent</a>) tento problém rieši.</p>
+<h4>Pasca</h4>
+<p>Pasca (☠) dáva zápornú odmenu a epizódu ukončí. Agent sa jej vyhýba, lebo počas tréningu zistil, že cesta cez ňu končí horšie.</p>
+<p class="theory-links">Ďalej: <a href="#" class="goto" data-goto="training">vráť sa a porovnaj s menej natrénovaným kontrolným bodom</a> · <a href="#" class="goto" data-goto="compare-algo">porovnaj trasu s BFS, DFS a A*</a></p></div></details>
+
+    <div class="panel-layout">
+
+      <div class="canvas-col">
+        <div class="card canvas-card">
+          <div class="card-header">
+            <span class="card-title">Simulácia epizódy</span>
+            <select id="sim-mode-select" class="select select-sm" style="margin-left:auto">
+              <option value="dense">Hustá</option>
+              <option value="too_dense">Príliš hustá</option>
+              <option value="justright" selected>Vyvážená</option>
+              <option value="sparse">Riedka</option>
+            </select>
+          </div>
+          <div class="card-hint" style="padding:0 16px 6px;font-size:0.72rem;color:var(--muted)">Klik na bunku = nastaví štart agenta</div>
+          <canvas id="simCanvas"></canvas>
+          <div class="canvas-footer" id="simHoverInfo">Kliknite na bunku pre nastavenie štartu</div>
+        </div>
+      </div>
+
+      <div class="inspector-col">
+        <div class="card inspector-card">
+          <div class="card-header"><span class="card-title">Priebeh epizódy</span></div>
+
+          <div class="sim-controls">
+            <button class="btn btn-primary" id="btnStart">▶ Spustiť</button>
+            <button class="btn btn-secondary" id="btnReset">↺ Reset</button>
+            <div class="speed-wrap">
+              <span class="field-label">Rýchlosť</span>
+              <input type="range" id="speedSlider" min="50" max="800" value="300" class="slider">
+            </div>
+          </div>
+
+          <div class="stat-row">
+            <div class="stat"><div class="stat-label">Krok</div><div class="stat-value mono" id="sim-step">0</div></div>
+            <div class="stat"><div class="stat-label">Odmena</div><div class="stat-value mono" id="sim-reward">0.000</div></div>
+          </div>
+          <div class="stat-row">
+            <div class="stat"><div class="stat-label">Stav</div><div class="stat-value" id="sim-status">Nečinný</div></div>
+            <div class="stat"><div class="stat-label">Akcia</div><div class="stat-value" id="sim-action">—</div></div>
+          </div>
+
+          <div class="info-box warn-box" id="sim-warning" style="display:none">
+            ⚠ <strong>Zistená slučka</strong> — agent navštívil tú istú bunku 3-krát. Rovnaký vstup dáva vždy rovnakú akciu.
+          </div>
+
+          <div class="section-label" style="margin-top:4px">Pozície <span style="font-weight:400;color:var(--muted)">(zdieľané medzi všetkými záložkami)</span></div>
+          <div style="padding:0 16px 4px">
+            <div class="pos-grid">
+              <div class="pos-group">
+                <span class="pos-label">Agent</span>
+                <div class="pos-inputs">
+                  <label>X <input type="number" id="sim-agent-x" min="0" max="7" value="2" class="num-input"></label>
+                  <label>Y <input type="number" id="sim-agent-y" min="0" max="7" value="2" class="num-input"></label>
+                </div>
+              </div>
+              <div class="pos-group">
+                <span class="pos-label">Cieľ</span>
+                <div class="pos-inputs">
+                  <label>X <input type="number" id="sim-goal-x" min="0" max="7" value="5" class="num-input"></label>
+                  <label>Y <input type="number" id="sim-goal-y" min="0" max="7" value="5" class="num-input"></label>
+                </div>
+              </div>
+            </div>
+            <button id="set-positions-sim" class="btn btn-primary" style="width:100%;margin-top:8px">Nastaviť polohu</button>
+          </div>
+
+          <div class="section-label">Záznam trasy</div>
+          <div class="trace-log" id="traceLog">—</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════════════════
+       PAGE 5 — POROVNANIE ALGORITMOV
+  ══════════════════════════════════════════════════════ -->
+  <div class="page-panel" id="page-compare-algo">
+<details class="theory-box" open><summary>📖 Teória jednoducho</summary><div class="theory-body">
+<h4>Tri klasické algoritmy a agent</h4>
+<p>Klasické algoritmy <b>poznajú mapu</b> a cestu k cieľu <b>hľadajú prehľadávaním</b>. RL agent mapu nepozná — len použije politiku, ktorú sa naučil. Všetky štyri vidíš na tej istej mriežke.</p>
+<table class="theory-table">
+<thead><tr><th>Algoritmus</th><th>Anglický názov</th><th>Čo robí</th><th>Vlastnosť</th></tr></thead>
+<tbody>
+<tr><td><b>BFS</b> — prehľadávanie do šírky</td><td>breadth-first search</td><td>Prehľadáva po vrstvách: najprv všetky bunky vzdialené 1 krok, potom 2 kroky atď. Používa <b>frontu</b> (kto príde prvý, ide prvý).</td><td>Vždy nájde najkratšiu cestu, ale prehľadá veľa buniek.</td></tr>
+<tr><td><b>DFS</b> — prehľadávanie do hĺbky</td><td>depth-first search</td><td>Ide stále jedným smerom, kým sa dá, potom sa vráti a skúsi inú odbočku. Používa <b>zásobník</b> (posledný príde, prvý ide).</td><td>Cestu nájde rýchlo, ale býva zbytočne dlhá.</td></tr>
+<tr><td><b>A*</b> (čítaj „A hviezdička“)</td><td>A-star</td><td>Ako BFS, ale uprednostní bunky, ktoré sú podľa odhadu bližšie k cieľu. Odhad je <b>Manhattanovská vzdialenosť</b> |Δx| + |Δy| (koľko krokov by bolo bez prekážok).</td><td>Najkratšia cesta a menej prehľadaných buniek ako BFS.</td></tr>
+<tr><td><b>RL agent</b></td><td>reinforcement learning agent</td><td>Nič neprehľadáva. V každej bunke len prečíta svoju politiku π a urobí krok.</td><td>Veľmi rýchly, ale bez záruky najkratšej cesty; môže sa zacykliť.</td></tr>
+</tbody></table>
+<h4>Pasce</h4>
+<p>BFS, DFS a A* nemajú odmenovú funkciu, takže nevedia, že pasca je zlá — kým ju nezapneš ako prekážku. RL agent sa jej vyhne sám, lebo ho to naučila záporná odmena.</p>
+<p class="theory-links">Ďalej: <a href="#" class="goto" data-goto="training">ako sa RL agent naučil politiku</a> · <a href="#" class="goto" data-goto="blind">čo keď agent nepozná mapu ani svoju polohu</a></p></div></details>
+
+    <div class="panel-layout">
+
+      <div class="canvas-col">
+        <div class="card canvas-card">
+          <div class="card-header">
+            <span class="card-title">Mriežka 8×8</span>
+            <span class="card-hint">Klik na bunku = štart · Shift + klik = cieľ</span>
+          </div>
+          <canvas id="algoCanvas"></canvas>
+          <div class="canvas-footer" id="algoHoverInfo">Kliknite na bunku pre nastavenie štartu · Shift + klik pre cieľ</div>
+        </div>
+
+        <div class="card" style="margin-top:8px;padding:14px 16px">
+          <div class="stat-row" style="border:none;padding:0;grid-template-columns:repeat(4,1fr);gap:8px">
+            <div class="stat"><div class="stat-label" style="color:#2a78d6">BFS</div><div class="mono" id="algo-bfs-steps">—</div></div>
+            <div class="stat"><div class="stat-label" style="color:#c07000">DFS</div><div class="mono" id="algo-dfs-steps">—</div></div>
+            <div class="stat"><div class="stat-label" style="color:#1c7a3c">A*</div><div class="mono" id="algo-astar-steps">—</div></div>
+            <div class="stat"><div class="stat-label" style="color:#7a1c6e">RL agent</div><div class="mono" id="algo-rl-steps">—</div></div>
+          </div>
+          <div style="font-size:0.72rem;color:var(--muted);margin-top:6px">Počet krokov k cieľu</div>
+        </div>
+      </div>
+
+      <div class="inspector-col">
+        <div class="card inspector-card">
+          <div class="card-header"><span class="card-title">Nastavenia</span></div>
+
+          <div style="padding:10px 16px 0">
+            <div class="stat-row" style="border:none;padding:0;gap:8px">
+              <div>
+                <div class="stat-label">Štart</div>
+                <div class="mono" id="algo-start-label">(2, 2)</div>
+              </div>
+              <div>
+                <div class="stat-label">Cieľ</div>
+                <div class="mono" id="algo-goal-label">(5, 5)</div>
+              </div>
+            </div>
+          </div>
+
+          <div style="padding:10px 16px">
+            <div class="field-label" style="margin-bottom:6px">Zobraziť</div>
+            <div style="display:flex;flex-direction:column;gap:6px">
+              <label style="display:flex;align-items:center;gap:8px;font-size:0.82rem;cursor:pointer">
+                <input type="checkbox" id="show-bfs" checked> <span style="color:#2a78d6;font-weight:600">BFS</span> — prehľadávanie do šírky (angl. breadth-first search)
+              </label>
+              <label style="display:flex;align-items:center;gap:8px;font-size:0.82rem;cursor:pointer">
+                <input type="checkbox" id="show-dfs" checked> <span style="color:#c07000;font-weight:600">DFS</span> — prehľadávanie do hĺbky (angl. depth-first search)
+              </label>
+              <label style="display:flex;align-items:center;gap:8px;font-size:0.82rem;cursor:pointer">
+                <input type="checkbox" id="show-astar" checked> <span style="color:#1c7a3c;font-weight:600">A*</span> — informované vyhľadávanie s odhadom vzdialenosti
+              </label>
+              <label style="display:flex;align-items:center;gap:8px;font-size:0.82rem;cursor:pointer">
+                <input type="checkbox" id="show-rl" checked> <span style="color:#7a1c6e;font-weight:600">RL agent</span> — politika naučená posilňovaným učením
+              </label>
+            </div>
+          </div>
+
+          <!-- Trap awareness toggle -->
+          <div style="padding:4px 16px 10px">
+            <label style="display:flex;align-items:center;gap:10px;cursor:pointer;padding:10px 12px;border-radius:8px;border:1.5px solid var(--border);background:var(--surface2,var(--surface))">
+              <input type="checkbox" id="algo-trap-aware" style="width:16px;height:16px;accent-color:#c0392b">
+              <div>
+                <div style="font-size:0.83rem;font-weight:600;color:var(--ink1)">☠ Klasické algoritmy poznajú pasce</div>
+                <div style="font-size:0.73rem;color:var(--muted);margin-top:2px">Vypnuté: algoritmy pasce nevidia · Zapnuté: pasca sa berie ako stena</div>
+              </div>
+            </label>
+          </div>
+
+          <div style="padding:0 16px 12px;display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn btn-primary" id="btnRunAlgos" style="flex:1;min-width:120px">▶ Spustiť všetky</button>
+            <button class="btn btn-secondary" id="btnAlgoAnimate" style="flex:1;min-width:120px">▶ Animovať RL agenta</button>
+            <button class="btn btn-secondary" id="btnClearAlgos">↺</button>
+          </div>
+
+          <div class="card" style="margin:0 16px 12px;background:var(--bg)">
+            <div style="padding:10px 12px">
+              <div style="font-size:0.74rem;font-weight:600;color:var(--ink2);margin-bottom:8px;text-transform:uppercase;letter-spacing:.04em">Výsledky</div>
+              <div id="algo-results" style="font-size:0.80rem;line-height:1.9;color:var(--ink2)">— stlač Spustiť —</div>
+            </div>
+          </div>
+
+          <div class="info-box" style="margin:0 16px 16px">
+            <strong>BFS</strong> garantuje najkratšiu cestu, ale prehľadáva najviac buniek.<br><br>
+            <strong>DFS</strong> je rýchly, ale cesta môže byť oveľa dlhšia ako optimálna.<br><br>
+            <strong>A*</strong> používa odhad zostávajúcej vzdialenosti (Manhattanovská vzdialenosť) — nájde najkratšiu cestu a prehľadá menej buniek.<br><br>
+            <strong>RL agent</strong> nič neprehľadáva — priamo používa politiku π(a|s), ktorú sa naučil počas tréningu.<br><br>
+            <strong style="color:#c0392b">☠ Pasce</strong>: klasické algoritmy nemajú odmenovú funkciu — nevedia, že pasca je nebezpečná. RL agent sa im naučil vyhýbať vďaka negatívnej odmene. Červená čiara = cesta cez pascu.
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════════════════
+       PAGE 6 — SIEŤ (Neural Network Forward Pass Demo)
+  ══════════════════════════════════════════════════════ -->
+  <div class="page-panel" id="page-network">
+<details class="theory-box" open><summary>📖 Teória jednoducho</summary><div class="theory-body">
+<h4>Čo je neurónová sieť v tomto projekte</h4>
+<p>Sieť je funkcia: na vstupe dostane niekoľko čísel o situácii a na výstupe vráti skóre pre každú akciu. Agent v záložke <a href="#" class="goto" data-goto="training">Priebeh učenia</a> používa práve takúto sieť — šípka v bunke je akcia s najvyšším skóre.</p>
+<h4>Štyri kroky výpočtu (dopredný prechod)</h4>
+<ol>
+<li><b>Vstup:</b> štyri čísla — poloha agenta a poloha cieľa, vydelené 8, aby ležali medzi 0 a 1.</li>
+<li><b>Skrytá vrstva:</b> každý neurón vezme vážený súčet vstupov, pripočíta posun a výsledok prejde funkciou SiLU (hladká verzia „nuluj záporné hodnoty“). Váhy sú to, čo sa počas tréningu učí.</li>
+<li><b>Logity:</b> výstupná vrstva spraví z hodnôt skrytej vrstvy štyri skóre, jedno pre každú akciu.</li>
+<li><b>Softmax:</b> skóre sa prepočítajú na pravdepodobnosti, ktoré dávajú súčet 1. Z nich vznikne politika π(a|s).</li>
+</ol>
+<p><b>Poznámka:</b> na výučbu je tu sieť zjednodušená na 4 → 16 → 4. Skutočný natrénovaný agent má dve skryté vrstvy po 128 neurónov, princíp je však rovnaký.</p>
+<p class="theory-links">Ďalej: <a href="#" class="goto" data-goto="simulate">uvidíš, ako sieť riadi agenta krok za krokom</a> · <a href="#" class="goto" data-goto="blind">čo ak agent nevidí celú situáciu a potrebuje pamäť</a></p></div></details>
+
+
+    <!-- Hlavička tabu — jednoducho, bez karty -->
+    <div style="margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid var(--border)">
+      <h2 style="font-size:0.95rem;font-weight:600;margin-bottom:3px">Dopredný prechod siete — krok za krokom</h2>
+      <p style="font-size:0.8rem;color:var(--ink2);line-height:1.5">
+        Nastavte pozíciu agenta a cieľa, potom stlačte <b>Spustiť</b>.
+        Sieť 4 → 16 → 4 vypočíta akciu neurón po neuróne.
+      </p>
+    </div>
+
+    <div class="fpnet-layout">
+
+      <!-- ── ĽAVÝ STĹPEC ── -->
+      <div class="fpnet-left" style="gap:12px">
+
+        <!-- Canvas — jedna karta, bez extra border-radius -->
+        <div class="card canvas-card" style="padding:10px">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;padding:0 2px">
+            <span style="font-size:0.78rem;font-weight:600;letter-spacing:.03em;text-transform:uppercase;color:var(--muted)">Neurónová sieť</span>
+            <span style="font-size:0.75rem;color:var(--muted)" id="fpnet-status">—</span>
+          </div>
+          <canvas id="fpnetCanvas" style="width:100%;display:block"></canvas>
+          <div id="fpnet-progress-bar-wrap" style="margin-top:6px;height:2px;background:var(--border);overflow:hidden;display:none">
+            <div id="fpnet-progress-bar" style="height:2px;background:var(--accent2,#eb6834);width:0%;transition:width 0.2s"></div>
+          </div>
+        </div>
+
+        <!-- Ovládače — bez karty, priamo -->
+        <div style="display:flex;flex-direction:column;gap:8px;padding:2px 0">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+            <button id="fpnet-btn-run" class="btn btn-primary">▶ Spustiť</button>
+            <button id="fpnet-btn-step" class="btn btn-icon">Krok</button>
+            <button id="fpnet-btn-reset" class="btn btn-icon">↺</button>
+            <span id="fpnet-step-label" style="font-size:0.75rem;color:var(--muted);margin-left:2px"></span>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px">
+            <span style="font-size:0.72rem;color:var(--muted);white-space:nowrap;text-transform:uppercase;letter-spacing:.04em">Rýchlosť</span>
+            <input type="range" id="fpnet-speed" min="1" max="5" value="3" style="flex:1;accent-color:var(--accent)">
+            <span id="fpnet-speed-label" style="font-size:0.72rem;color:var(--muted);width:40px;text-align:right">Stredná</span>
+          </div>
+        </div>
+
+        <!-- Vstupné pozície — v karte, ale iba s hornou čiarou -->
+        <div style="padding-top:12px;border-top:1px solid var(--border)">
+          <div style="font-size:0.72rem;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin-bottom:10px">Vstupné hodnoty</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+            <div>
+              <div style="font-size:0.72rem;color:var(--muted);margin-bottom:3px">Agent X</div>
+              <input type="number" id="fpnet-ax" class="num-input" min="0" max="7" value="0" style="width:100%">
+            </div>
+            <div>
+              <div style="font-size:0.72rem;color:var(--muted);margin-bottom:3px">Agent Y</div>
+              <input type="number" id="fpnet-ay" class="num-input" min="0" max="7" value="0" style="width:100%">
+            </div>
+            <div>
+              <div style="font-size:0.72rem;color:var(--muted);margin-bottom:3px">Cieľ X</div>
+              <input type="number" id="fpnet-gx" class="num-input" min="0" max="7" value="7" style="width:100%">
+            </div>
+            <div>
+              <div style="font-size:0.72rem;color:var(--muted);margin-bottom:3px">Cieľ Y</div>
+              <input type="number" id="fpnet-gy" class="num-input" min="0" max="7" value="7" style="width:100%">
+            </div>
+          </div>
+          <div style="margin-top:8px;font-family:var(--mono);font-size:0.75rem;color:var(--ink2)">
+            obs = [<span id="fpnet-obs-display">0.000, 0.000, 0.875, 0.875</span>]
+          </div>
+        </div>
+
+      </div>
+
+      <!-- ── PRAVÝ STĹPEC ── -->
+      <div class="fpnet-right">
+
+        <!-- Matematický vzorec — minimalisticky, bez karty -->
+        <div style="padding:0 0 12px;margin-bottom:0;border-bottom:1px solid var(--border)">
+          <div style="font-size:0.72rem;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin-bottom:6px">Dopredný prechod</div>
+          <div style="font-family:var(--mono);font-size:0.79rem;line-height:2.1;color:var(--ink2)">
+            <div><b style="color:var(--ink)">h</b> = SiLU(<b style="color:var(--ink)">W</b> · obs + b)<span style="color:var(--muted);font-size:.72rem">&ensp;[16×4]·[4]+[16] → [16]</span></div>
+            <div><b style="color:var(--ink)">logity</b> = <b style="color:var(--ink)">V</b> · h + c<span style="color:var(--muted);font-size:.72rem">&ensp;[4×16]·[16]+[4] → [4]</span></div>
+            <div><b style="color:var(--ink)">π(a|s)</b> = Softmax(logits)<span style="color:var(--muted);font-size:.72rem">&ensp;e<sup>ℓ<sub>i</sub></sup>/Σe<sup>ℓ<sub>j</sub></sup></span></div>
+          </div>
+        </div>
+
+        <!-- Kroky — flat sekcie s ľavým akcentom -->
+        <div class="fpnet-step-card fpnet-slab" id="fpnet-card-input" style="opacity:0.45">
+          <div class="fpnet-step-header">
+            <span class="fpnet-step-num">01</span>
+            <span class="fpnet-step-title">Vstupný vektor <code style="font-size:.78em;background:none;border:none;padding:0">obs</code></span>
+          </div>
+          <div id="fpnet-input-rows" style="margin-top:8px"></div>
+        </div>
+
+        <div class="fpnet-step-card fpnet-slab" id="fpnet-card-hidden" style="opacity:0.45">
+          <div class="fpnet-step-header">
+            <span class="fpnet-step-num">02</span>
+            <span class="fpnet-step-title">Skrytá vrstva — <code style="font-size:.78em;background:none;border:none;padding:0">h = SiLU(W·obs + b)</code></span>
+          </div>
+          <div id="fpnet-hidden-formula" style="margin-top:8px;font-family:var(--mono);font-size:0.76rem;color:var(--ink2);min-height:36px;line-height:1.7;background:var(--bg);padding:5px 8px;border-radius:3px;display:none"></div>
+          <div id="fpnet-hidden-grid" style="margin-top:8px;display:grid;grid-template-columns:repeat(8,1fr);gap:2px"></div>
+          <div style="margin-top:4px;font-size:0.72rem;color:var(--muted)" id="fpnet-hidden-progress"></div>
+        </div>
+
+        <div class="fpnet-step-card fpnet-slab" id="fpnet-card-output" style="opacity:0.45">
+          <div class="fpnet-step-header">
+            <span class="fpnet-step-num">03</span>
+            <span class="fpnet-step-title">Výstupné logity — <code style="font-size:.78em;background:none;border:none;padding:0">logit = V·h + c</code></span>
+          </div>
+          <div id="fpnet-output-formula" style="margin-top:8px;font-family:var(--mono);font-size:0.76rem;color:var(--ink2);min-height:36px;line-height:1.7;background:var(--bg);padding:5px 8px;border-radius:3px;display:none"></div>
+          <div id="fpnet-output-rows" style="margin-top:8px"></div>
+          <div style="margin-top:4px;font-size:0.72rem;color:var(--muted)" id="fpnet-output-progress"></div>
+        </div>
+
+        <div class="fpnet-step-card fpnet-slab" id="fpnet-card-softmax" style="opacity:0.45">
+          <div class="fpnet-step-header">
+            <span class="fpnet-step-num">04</span>
+            <span class="fpnet-step-title">Softmax → Akcia</span>
+          </div>
+          <div id="fpnet-softmax-rows" style="margin-top:8px"></div>
+          <div id="fpnet-decision" style="margin-top:10px;padding:6px 0;font-size:0.88rem;font-weight:600;border-top:1px solid var(--border);display:none"></div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+</main>
+
+  <!-- ══════════════════════════════════════════════════════
+       PAGE — BLIND AGENT
+  ══════════════════════════════════════════════════════ -->
+  <div class="page-panel" id="page-blind">
+<details class="theory-box" open><summary>📖 Teória jednoducho</summary><div class="theory-body">
+<h4>Prečo „slepý“</h4>
+<p>Tento agent nevidí ani svoju polohu, ani cieľ. V každom kroku dostane len <b>16 bitov</b> o štyroch susedných bunkách (hore, dole, vľavo, vpravo): či tam je okraj, múr, pasca alebo cieľ. Takejto situácii sa hovorí <b>čiastočne pozorovateľné prostredie</b> (angl. POMDP).</p>
+<h4>Prečo potrebuje pamäť</h4>
+<p>To isté okolie sa môže vyskytnúť na viacerých miestach. Sieť bez pamäte by sa tu vždy rozhodla rovnako. Preto agent používa vrstvu <b>LSTM</b> (angl. Long Short-Term Memory, dlhá krátkodobá pamäť), ktorá si z kroka na krok prenáša skrytý stav <b>h</b> a bunkový stav <b>c</b>. Veľkosť ‖h‖ na grafe ukazuje, ako veľa si agent „pamätá“.</p>
+<h4>Posuvník kontrolných bodov</h4>
+<p>Prehrá tú istú epizódu v rôznych fázach tréningu: najprv agent blúdi, neskôr cielene prejde k cieľu.</p>
+<p class="theory-links">Ďalej: <a href="#" class="goto" data-goto="network">sieť bez pamäte</a> · <a href="#" class="goto" data-goto="marl">viac agentov naraz</a></p></div></details>
+
+    <div class="panel-layout">
+
+      <!-- ── ĽAVÝ STĹPEC: Mriežka + Posuvník kontrolných bodov ── -->
+      <div class="canvas-col">
+        <div class="card canvas-card">
+          <div class="card-header">
+            <span class="card-title">Pohľad agenta (hmla — vidí len okolie)</span>
+            <div class="env-switcher" style="margin-left:auto">
+              <span class="field-label" style="white-space:nowrap;font-size:0.72rem">Prostredie:</span>
+              <button class="env-select-btn blind-env-btn active" data-blind-env="obstacles">🧱 S prekážkami</button>
+              <button class="env-select-btn blind-env-btn" data-blind-env="simple">🟢 Jednoduché</button>
+            </div>
+          </div>
+          <canvas id="blindCanvas"></canvas>
+          <div class="canvas-footer" id="blindHoverInfo">Kliknite na bunku → nastavte štart agenta</div>
+          <!-- Legenda výhľadu -->
+          <div style="display:flex;gap:12px;padding:6px 10px;flex-wrap:wrap">
+            <div class="legend-item"><div style="width:14px;height:14px;border-radius:3px;background:rgba(255,255,255,0.9);border:1px solid #ccc;flex-shrink:0"></div><span style="font-size:0.74rem">Viditeľná bunka</span></div>
+            <div class="legend-item"><div style="width:14px;height:14px;border-radius:3px;background:rgba(0,0,0,0.55);flex-shrink:0"></div><span style="font-size:0.74rem">Neviditeľná bunka</span></div>
+            <div class="legend-item"><div style="width:14px;height:14px;border-radius:3px;background:rgba(42,120,214,0.25);border:1px solid #2a78d6;flex-shrink:0"></div><span style="font-size:0.74rem">Navštívené</span></div>
+          </div>
+        </div>
+
+        <!-- Ovládanie -->
+        <div class="card" style="margin-top:8px;padding:14px 16px">
+          <div class="section-label" style="margin:0 0 8px">Polohy</div>
+          <div class="pos-grid">
+            <div class="pos-group">
+              <span class="pos-label">Agent</span>
+              <div class="pos-inputs">
+                <label>X <input type="number" id="blind-agent-x" min="0" max="7" value="0" class="num-input"></label>
+                <label>Y <input type="number" id="blind-agent-y" min="0" max="7" value="0" class="num-input"></label>
+              </div>
+            </div>
+            <div class="pos-group">
+              <span class="pos-label">Cieľ</span>
+              <div class="pos-inputs">
+                <label>X <input type="number" id="blind-goal-x" min="0" max="7" value="7" class="num-input"></label>
+                <label>Y <input type="number" id="blind-goal-y" min="0" max="7" value="7" class="num-input"></label>
+              </div>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;margin-top:8px">
+            <button id="btnBlindRun" class="btn btn-primary" style="flex:1">▶ Spustiť</button>
+            <button id="btnBlindReset" class="btn btn-secondary" style="flex:1">↺ Reset</button>
+            <div class="speed-wrap">
+              <span class="field-label" style="font-size:0.7rem">ms na krok</span>
+              <input type="range" id="blindSpeed" min="300" max="2000" value="900" class="slider" style="width:70px">
+              <span class="mono" id="blindSpeedVal" style="font-size:0.75rem">900</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- ── Posuvník kontrolných bodov (Ako sa agent učí) ── -->
+        <div class="card" style="margin-top:8px;padding:14px 16px">
+          <div class="card-header" style="padding:0 0 8px;border-bottom:1px solid var(--border)">
+            <span class="card-title">🎓 Ako sa agent učí</span>
+            <span class="card-hint">Rovnaká epizóda — rôzne kontrolné body</span>
+          </div>
+          <div style="margin-top:10px">
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+              <span class="field-label" style="white-space:nowrap;font-size:0.72rem">Kontrolný bod:</span>
+              <input type="range" id="blindCkptSlider" min="0" max="0" value="0" class="slider" style="flex:1">
+              <span class="mono" id="blindCkptLabel" style="font-size:0.78rem;min-width:70px;text-align:right">—</span>
+            </div>
+            <div style="display:flex;gap:6px;align-items:center">
+              <button id="btnBlindCkptPlay" class="btn btn-secondary" style="font-size:0.78rem;padding:4px 10px">▶ Prehrať</button>
+              <button id="btnBlindCkptPrev" class="btn btn-secondary" style="font-size:0.78rem;padding:4px 8px">◀</button>
+              <button id="btnBlindCkptNext" class="btn btn-secondary" style="font-size:0.78rem;padding:4px 8px">▶</button>
+              <span style="font-size:0.72rem;color:var(--muted);margin-left:4px">Rovnaká štartovacia poloha pre všetky kontrolné body</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Kumulatívna odmena slepého agenta -->
+        <div class="card entropy-card" style="margin-top:8px">
+          <div class="card-header">
+            <span class="card-title">Priebeh tréningu – slepý agent</span>
+            <span class="card-hint">Kumulatívna odmena</span>
+          </div>
+          <div style="padding:8px 14px">
+            <canvas id="blindRewardChart" style="height:90px;max-height:90px"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── PRAVÝ STĹPEC: Vizualizácie učenia ── -->
+      <div class="inspector-col">
+        <div class="card" style="padding:0">
+          <div class="card-header"><span class="card-title">Stav agenta</span></div>
+
+          <!-- Údaje o kroku -->
+          <div style="padding:10px 16px 0">
+            <div class="stat-row" style="padding:0 0 6px">
+              <div class="stat"><div class="stat-label">Krok</div><div class="stat-value mono" id="blind-step">0</div></div>
+              <div class="stat"><div class="stat-label">Akcia</div><div class="stat-value" id="blind-action">—</div></div>
+            </div>
+            <div class="stat-row" style="padding:0 0 6px;border-top:none">
+              <div class="stat"><div class="stat-label">Stav</div><div class="stat-value" id="blind-status">Nečinný</div></div>
+              <div class="stat"><div class="stat-label">Navštívené</div><div class="stat-value mono" id="blind-visited-count">0</div></div>
+            </div>
+          </div>
+
+          <!-- ① Lokálne vstupy — kompas -->
+          <div class="net-section">
+            <div class="net-section-title">① Lokálne vstupy (kompas)</div>
+            <div style="font-size:0.72rem;color:var(--muted);margin-bottom:8px">Pre každý smer: kraj / stena / pasca / cieľ</div>
+            <div id="blind-compass-wrap" style="display:flex;justify-content:center">
+              <div id="blind-compass" style="position:relative;width:140px;height:140px;flex-shrink:0">
+                <!-- Stred -->
+                <div style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:32px;height:32px;border-radius:50%;background:var(--accent);display:flex;align-items:center;justify-content:center;color:#fff;font-size:0.75rem;font-weight:700;z-index:2">A</div>
+                <!-- Smery: hore, dole, vľavo, vpravo -->
+                <div id="compass-N" class="compass-dir" style="position:absolute;left:50%;top:4px;transform:translateX(-50%)"></div>
+                <div id="compass-S" class="compass-dir" style="position:absolute;left:50%;bottom:4px;transform:translateX(-50%)"></div>
+                <div id="compass-W" class="compass-dir" style="position:absolute;left:4px;top:50%;transform:translateY(-50%)"></div>
+                <div id="compass-E" class="compass-dir" style="position:absolute;right:4px;top:50%;transform:translateY(-50%)"></div>
+              </div>
+              <!-- Legenda -->
+              <div style="display:flex;flex-direction:column;gap:4px;justify-content:center;margin-left:12px;font-size:0.70rem">
+                <div style="display:flex;align-items:center;gap:5px"><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#6366f1;flex-shrink:0"></span>okraj mriežky</div>
+                <div style="display:flex;align-items:center;gap:5px"><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#f59e0b;flex-shrink:0"></span>stena</div>
+                <div style="display:flex;align-items:center;gap:5px"><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#ef4444;flex-shrink:0"></span>pasca</div>
+                <div style="display:flex;align-items:center;gap:5px"><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#22c55e;flex-shrink:0"></span>cieľ</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ② LSTM pamäť — najaktívnejšie neuróny a krivka ‖h‖ -->
+          <div class="net-section">
+            <div class="net-section-title">② LSTM pamäť agenta</div>
+            <div class="stat-row" style="padding:0 0 6px;border:none">
+              <div class="stat"><div class="stat-label">‖h‖ (skrytý stav)</div><div class="stat-value mono" id="blind-mem-h">—</div></div>
+              <div class="stat"><div class="stat-label">‖c‖ (bunkový stav)</div><div class="stat-value mono" id="blind-mem-c">—</div></div>
+            </div>
+
+            <!-- 12 najaktívnejších neurónov ako vodorovné pruhy -->
+            <div style="font-size:0.71rem;color:var(--muted);margin-bottom:6px">
+              12 najaktívnejších neurónov (z 64):
+            </div>
+            <div id="blindTopNeurons" style="display:flex;flex-direction:column;gap:3px;margin-bottom:8px">
+              <div style="font-size:0.71rem;color:var(--muted);font-style:italic">Spustite simuláciu</div>
+            </div>
+
+            <div style="font-size:0.70rem;color:var(--muted);margin-bottom:3px">Sila pamäte (‖h‖) počas tejto epizódy:</div>
+            <canvas id="blindHNormChart" style="height:60px;max-height:60px;width:100%"></canvas>
+            <div style="font-size:0.69rem;color:var(--muted);margin-top:4px;line-height:1.4">
+              Graf rastie s každým krokom — agent si <em>akumuluje pamäť</em> o svojej ceste.
+              Pri kontrolnom bode 10 000 vidno šum, pri 1 000 000 už štruktúrované vzory.
+            </div>
+          </div>
+
+          <!-- ③ Výstup siete -->
+          <div class="net-section">
+            <div class="net-section-title">③ Výstup: logity → akcia</div>
+            <div id="blind-output-bars">
+              <div class="net-input-placeholder">Spustite simuláciu</div>
+            </div>
+          </div>
+
+          <!-- ④ Log pohybu -->
+          <div class="net-section">
+            <div class="net-section-title">④ Log pohybu</div>
+            <div id="blindTraceLog" style="font-size:0.77rem;font-family:var(--mono);max-height:120px;overflow-y:auto;line-height:1.8;color:var(--ink2)">—</div>
+          </div>
+
+          <!-- Info box -->
+          <div class="net-section">
+            <div class="info-box" style="margin:0">
+              <strong>Slepý agent</strong> nevidí svoju globálnu pozíciu ani polohu cieľa.<br>
+              Každý krok dostane len <strong>16 bitov</strong>: pre každý zo 4 smerov vie či je tam kraj, stena, pasca alebo cieľ.<br><br>
+              <strong>Posuvník kontrolných bodov</strong> ukáže tú istú epizódu v rôznych fázach tréningu — od náhodného blúdenia (10 000 krokov) po cielenú navigáciu (1 000 000 krokov).
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+  </div>
+
+<!-- ══════════════════════════════════════════════════════
+     PAGE — MARL (Multi-Agent Reinforcement Learning)
+══════════════════════════════════════════════════════ -->
+<div class="page-panel" id="page-marl">
+<details class="theory-box" open><summary>📖 Teória jednoducho</summary><div class="theory-body">
+<h4>Od jedného agenta k viacerým</h4>
+<p>Doteraz sa učil jeden agent v nemennom prostredí. Tu hrajú <b>dvaja agenti Quoridor</b>: každý chce prejsť na protiľahlý okraj dosky a môže stavať <b>múry</b> (najviac 10), ktorými súpera spomaľuje. Múr nesmie úplne zablokovať cestu. Je to <b>súťažná hra</b> — čo je výhra pre jedného, je prehra pre druhého.</p>
+<h4>Prečo je to ťažšie</h4>
+<p>Počas učenia sa mení aj súper, takže prostredie sa z pohľadu agenta stále mení (<b>nestacionárnosť</b>). Riešením je <b>hra proti sebe</b> (angl. self-play): agent hrá proti starším verziám seba samého a sila oboch strán sa sleduje cez <b>ELO hodnotenie</b> — podrobnosti sú v podzáložke „Teória: hra proti sebe“.</p>
+<h4>Čo uvidíš</h4>
+<p>Obaja agenti používajú <b>tú istú sieť</b>, líšia sa iba tým, že druhý vidí dosku otočenú. Vpravo vidíš pre každého agenta jeho vstupy, aktivácie siete a pravdepodobnosti akcií — rovnaký princíp ako v záložke <a href="#" class="goto" data-goto="network">Sieť</a>, len s väčšou sieťou (104 vstupov, 137 akcií). Odmena je +1 za výhru a −1 za prehru, doplnená malými pomocnými odmenami za postup a za spomalenie súpera.</p>
+<p class="theory-links">Ďalej: <a href="#" class="goto" data-goto="coop">agenti, ktorí spolupracujú</a></p></div></details>
+
+
+  <!-- Sub-tabs -->
+  <div class="sub-tabs" style="padding:10px 16px 0">
+    <button class="sub-tab active" data-sub="marl-kompetitiv">⚔️ Živá ukážka</button>
+    <button class="sub-tab" data-sub="marl-teoria">📚 Teória: hra proti sebe</button>
+  </div>
+
+  <!-- Sub-panel: Kompetitívny mod -->
+  <div class="sub-panel active" id="sub-marl-kompetitiv">
+    <div class="panel-layout marl-layout">
+      
+
+      <!-- ── ĽAVÝ STĹPEC: Quoridor board ── -->
+      <div class="canvas-col">
+        <div class="card canvas-card">
+          <div class="card-header">
+            <span class="card-title">Quoridor 8×8</span>
+            <span id="marlModelBadge" style="font-size:0.8em; padding:2px 8px; border-radius:10px; background:var(--surface2,#eee); color:var(--muted);">MARL · hra proti sebe (self-play), PPO</span>
+
+            <div class="marl-turn-badge" id="marlTurnBadge">
+              <span class="marl-turn-dot" id="marlTurnDot"></span>
+              <span id="marlTurnLabel">Agent 0 na ťahu</span>
+            </div>
+          </div>
+          <canvas id="marlBoard"></canvas>
+          <div class="canvas-footer" id="marlBoardInfo">⏳ Načítavam epizódu...</div>
+
+          <!-- Legenda -->
+          <div style="display:flex;gap:16px;padding:6px 10px 8px;flex-wrap:wrap">
+            <div class="legend-item">
+              <div style="width:14px;height:14px;border-radius:50%;background:#2a78d6;flex-shrink:0"></div>
+              <span style="font-size:0.74rem">Agent 0 (modrý)</span>
+            </div>
+            <div class="legend-item">
+              <div style="width:14px;height:14px;border-radius:50%;background:#e34948;flex-shrink:0"></div>
+              <span style="font-size:0.74rem">Agent 1 (červený)</span>
+            </div>
+            <div class="legend-item">
+              <div style="width:14px;height:14px;background:#555;flex-shrink:0"></div>
+              <span style="font-size:0.74rem">Múr</span>
+            </div>
+          </div>
+
+          <!-- Štatistiky hry -->
+          <div class="stat-row" style="padding:0 10px 10px;gap:8px">
+            <div class="stat">
+              <span class="stat-val" id="marlStep">0</span>
+              <span class="stat-lbl">Krok</span>
+            </div>
+            <div class="stat">
+              <span class="stat-val" id="marlWallsA0" style="color:#2a78d6">10</span>
+              <span class="stat-lbl">Múry A0</span>
+            </div>
+            <div class="stat">
+              <span class="stat-val" id="marlWallsA1" style="color:#e34948">10</span>
+              <span class="stat-lbl">Múry A1</span>
+            </div>
+            <div class="stat">
+              <span class="stat-val" id="marlWinner">–</span>
+              <span class="stat-lbl">Víťaz</span>
+            </div>
+          </div>
+
+          <!-- ── Výber epizódy ── -->
+          <div style="padding:8px 10px 4px;border-top:1px solid var(--border)">
+            <div style="font-size:0.72rem;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin-bottom:6px">
+              🎬 Epizóda
+            </div>
+            <select id="marlEpisodeSelect" class="select select-sm" style="width:100%">
+              <option value="">⏳ Načítavam epizódy...</option>
+            </select>
+          </div>
+
+          <!-- Ovládacie prvky -->
+          <div class="sim-controls" style="padding:8px 10px 12px;flex-wrap:wrap;gap:8px">
+            <button class="btn btn-primary" id="marlPlayBtn">▶ Spustiť</button>
+            <button class="btn btn-secondary" id="marlPrevBtn" title="Predchádzajúci krok">◀ Späť</button>
+            <button class="btn btn-secondary" id="marlStepBtn" title="Nasledujúci krok">Krok ▶</button>
+            <button class="btn btn-secondary" id="marlResetBtn">↺ Reset</button>
+            <div style="display:flex;align-items:center;gap:8px;margin-left:auto">
+              <span style="font-size:.75rem;color:var(--muted)">Rýchlosť:</span>
+              <input type="range" id="marlSpeedSlider" min="100" max="2000" step="100" value="600"
+                     style="width:90px;accent-color:var(--accent)">
+              <span style="font-size:.75rem;font-family:var(--mono);color:var(--muted)" id="marlSpeedLabel">600 ms</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── PRAVÝ STĹPEC: Dual network inspector ── -->
+      <div class="info-col marl-net-col">
+
+        <!-- Agent 0 — modrý -->
+        <div class="card marl-agent-card" id="marlNetA0">
+          <div class="card-header marl-agent-header agent0-header">
+            <span class="marl-agent-icon">🔵</span>
+            <span class="card-title">Agent 0</span>
+            <span class="marl-active-tag" id="marlActiveTag0">na ťahu</span>
+          </div>
+
+          <!-- Vstupy -->
+          <div class="net-section">
+            <div class="net-section-title">Vstupné pozorovania</div>
+            <div class="net-input-grid" id="marlInputsA0"></div>
+          </div>
+
+          <!-- Vrstvy siete -->
+          <div class="net-section">
+            <div class="net-section-title">Sieť (skrytá vrstva)</div>
+            <div class="marl-layer-row" id="marlLayerA0"></div>
+          </div>
+
+          <!-- Výstupy a pravdepodobnosti -->
+          <div class="net-section">
+            <div class="net-section-title">Rozhodnutie</div>
+            <div id="marlOutputsA0"></div>
+            <div class="marl-decision-box" id="marlDecisionA0">–</div>
+          </div>
+        </div>
+
+        <!-- Agent 1 — červený -->
+        <div class="card marl-agent-card" id="marlNetA1">
+          <div class="card-header marl-agent-header agent1-header">
+            <span class="marl-agent-icon">🔴</span>
+            <span class="card-title">Agent 1</span>
+            <span class="marl-active-tag" id="marlActiveTag1" style="display:none">na ťahu</span>
+          </div>
+
+          <div class="net-section">
+            <div class="net-section-title">Vstupné pozorovania</div>
+            <div class="net-input-grid" id="marlInputsA1"></div>
+          </div>
+
+          <div class="net-section">
+            <div class="net-section-title">Sieť (skrytá vrstva)</div>
+            <div class="marl-layer-row" id="marlLayerA1"></div>
+          </div>
+
+          <div class="net-section">
+            <div class="net-section-title">Rozhodnutie</div>
+            <div id="marlOutputsA1"></div>
+            <div class="marl-decision-box" id="marlDecisionA1">–</div>
+          </div>
+        </div>
+
+        <!-- Info box -->
+        <div class="info-box" style="margin:0 0 8px">
+          <strong>Súťažné MARL</strong> — jeden model trénovaný hrou proti sebe (PPO).<br>
+          Obaja agenti používajú tú istú sieť, líšia sa iba pohľadom na hraciu plochu.<br>
+          Epizódy sa načítavajú z priečinka <code>quoridor_episodes/</code>.
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- Sub-panel: Teória: hra proti sebe -->
+  <div class="sub-panel" id="sub-marl-teoria">
+    <div style="max-width:900px;margin:0 auto;padding:4px 0 32px">
+
+      <!-- Intro -->
+      <p style="font-size:0.85rem;color:var(--ink2);line-height:1.65;padding:16px 16px 4px">
+        <strong>Hra proti sebe (self-play)</strong> je technika, pri ktorej sa agent učí hraním <em>sám proti sebe</em> —
+        alebo presnejšie, proti starším verziám seba samého uloženým v tzv. <strong>zásobníku snapshotov</strong> (angl. snapshot pool).
+        V prostredí Quoridor (ML-Agents) každých <code>save_steps = 20 000</code> krokov sa aktuálna politika
+        uloží ako snapshot; každých <code>swap_steps = 15 000</code> krokov sa súper náhodne vymení za jedného
+        z posledných <code>window = 20</code> snapshotov. Sila oboch strán sa sleduje cez hodnotenie ELO.
+      </p>
+
+      <!-- ══ CANVAS KARTA ══ -->
+      <div class="card" style="margin:12px 16px 0">
+        <div class="card-header">
+          <span class="card-title">Simulácia tréningu — ELO krivka &amp; zásobník snapshotov</span>
+          <span class="card-hint" id="sp-phase-badge" style="font-size:0.74rem;font-weight:500;font-family:var(--mono);color:var(--accent2)"></span>
+        </div>
+
+        <!-- Ovládanie -->
+        <div class="sim-controls" style="padding:10px 16px;gap:8px">
+          <button class="btn btn-primary" id="spPlayBtn">▶ Spustiť</button>
+          <button class="btn btn-secondary" id="spPauseBtn" style="display:none">⏸ Pauza</button>
+          <button class="btn btn-secondary" id="spResetBtn">↺ Reset</button>
+          <div class="speed-wrap" style="margin-left:auto">
+            <span class="field-label" style="font-size:0.72rem">Rýchlosť:</span>
+            <select id="spSpeedSel" class="select" style="width:auto;padding:4px 8px;font-size:0.78rem;margin:0">
+              <option value="3">0.5×</option>
+              <option value="2" selected>1×</option>
+              <option value="1">2×</option>
+              <option value="0.5">4×</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Canvas -->
+        <div class="sp-canvas-wrap">
+          <canvas id="selfPlayCanvas" width="860" height="270"></canvas>
+        </div>
+
+        <!-- Stat row -->
+        <div class="stat-row" style="grid-template-columns:repeat(4,1fr);padding:8px 16px 10px;gap:8px;border-top:1px solid var(--border)">
+          <div class="stat">
+            <div class="stat-label">Tréningový krok</div>
+            <div class="stat-value mono" id="sp-stat-step">0</div>
+          </div>
+          <div class="stat">
+            <div class="stat-label">ELO agenta</div>
+            <div class="stat-value mono" id="sp-stat-elo" style="color:var(--accent)">1200</div>
+          </div>
+          <div class="stat">
+            <div class="stat-label">Aktuálny súper</div>
+            <div class="stat-value mono" id="sp-stat-opp">najnovší</div>
+          </div>
+          <div class="stat">
+            <div class="stat-label">Zásobník snapshotov</div>
+            <div class="stat-value mono" id="sp-stat-pool">0</div>
+          </div>
+          <div class="stat">
+            <div class="stat-label">Priemerná odmena</div>
+            <div class="stat-value mono" id="sp-stat-rew" style="color:var(--warn-col)">0.000</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══ MECHANIZMUS — 3 karty ══ -->
+      <div class="sp-mech-grid" style="margin:16px 16px 0">
+
+        <div class="card" style="padding:14px 16px">
+          <div style="font-size:0.8rem;font-weight:600;margin-bottom:6px">🗂 Zásobník snapshotov</div>
+          <p style="font-size:0.78rem;color:var(--ink2);line-height:1.6;margin:0">
+            Každých <code>save_steps</code> krokov sa uloží kópia aktuálnej siete do zásobníka.
+            Kapacita zásobníka je <code>window = 20</code> snapshotov (posuvné okno — najstaršie sa zahadzujú).
+            To zabraňuje zabudnutiu na slabšie stratégie a udržuje rozmanitosť súperov.
+          </p>
+        </div>
+
+        <div class="card" style="padding:14px 16px">
+          <div style="font-size:0.8rem;font-weight:600;margin-bottom:6px">🔄 Rotácia súpera</div>
+          <p style="font-size:0.78rem;color:var(--ink2);line-height:1.6;margin:0">
+            Každých <code>swap_steps</code> krokov sa súper náhodne vymení.
+            Parameter <code>play_against_latest_model_ratio = 0.5</code> určuje, že v 50 % prípadov
+            agent hrá proti <em>najnovšiemu</em> snapshotu a v 50 % proti náhodnému zo staršieho zásobníka.
+            Toto balancuje medzi stabilitou a diverzitou.
+          </p>
+        </div>
+
+        <div class="card" style="padding:14px 16px">
+          <div style="font-size:0.8rem;font-weight:600;margin-bottom:6px">📊 Hodnotenie ELO</div>
+          <p style="font-size:0.78rem;color:var(--ink2);line-height:1.6;margin:0">
+            ELO je štandardný systém hodnotenia sily hráča. Začína na <code>initial_elo = 1200</code>.
+            Po každej hre sa ELO oboch hráčov aktualizuje podľa výsledku a očakávanej
+            pravdepodobnosti výhry: <code>ΔE = K · (W – E)</code>, kde <em>W</em> je skutočný výsledok
+            a <em>E</em> je očakávaná pravdepodobnosť výhry.
+          </p>
+        </div>
+
+      </div>
+
+      <!-- ══ HISTORICKÉ MÍĽNIKY ══ -->
+      <div class="card" style="margin:16px 16px 0">
+        <div class="card-header">
+          <span class="card-title">Historické míľniky self-play</span>
+          <span class="card-hint">Posúvaj →</span>
+        </div>
+        <div class="sp-milestones">
+
+          <div class="sp-milestone">
+            <div class="sp-milestone-year">1992</div>
+            <div class="sp-milestone-name">TD-Gammon</div>
+            <div class="sp-milestone-desc">Tesauro trénoval agenta pre backgammon hrou proti sebe a metódou TD(λ). Prvý veľký úspech posilňovaného učenia v hre.</div>
+          </div>
+
+          <div class="sp-milestone">
+            <div class="sp-milestone-year">1997</div>
+            <div class="sp-milestone-name">Deep Blue</div>
+            <div class="sp-milestone-desc">IBM porazil Kasparova — nešlo o hru proti sebe, ale ukázalo to silu počítačových hráčov.</div>
+          </div>
+
+          <div class="sp-milestone">
+            <div class="sp-milestone-year">2016</div>
+            <div class="sp-milestone-name">AlphaGo</div>
+            <div class="sp-milestone-desc">DeepMind porazil Lee Sedola v Go kombináciou prehľadávania stromu, hlbokého učenia a hry proti sebe.</div>
+          </div>
+
+          <div class="sp-milestone">
+            <div class="sp-milestone-year">2017</div>
+            <div class="sp-milestone-name">AlphaZero</div>
+            <div class="sp-milestone-desc">Zovšeobecnená verzia — naučila sa šach, šogi aj Go od nuly, iba hrou proti sebe, bez ľudských partií.</div>
+          </div>
+
+          <div class="sp-milestone">
+            <div class="sp-milestone-year">2019</div>
+            <div class="sp-milestone-name">OpenAI Five</div>
+            <div class="sp-milestone-desc">Porazil majstrov sveta v Dota 2 (5 proti 5). Učenie hrou proti sebe vo viacagentovom prostredí v reálnom čase.</div>
+          </div>
+
+          <div class="sp-milestone">
+            <div class="sp-milestone-year">2019</div>
+            <div class="sp-milestone-name">AlphaStar</div>
+            <div class="sp-milestone-desc">DeepMind dosiahol úroveň veľmajstra v StarCraft II pomocou ligy agentov hrajúcich proti sebe.</div>
+          </div>
+
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+</div>
+
+<!-- ══════════════════════════════════════════════════════════
+     PAGE: KOOPERÁCIA  —  CoopAgentDuo / MA-POCA vizualizácia
+══════════════════════════════════════════════════════════ -->
+<div class="page-panel" id="page-coop">
+<details class="theory-box" open><summary>📖 Teória jednoducho</summary><div class="theory-body">
+<h4>Keď agenti spolupracujú</h4>
+<p>V záložke <a href="#" class="goto" data-goto="marl">MARL</a> agenti súperili. Tu majú <b>spoločný cieľ</b> a dostávajú <b>spoločnú odmenu</b>: modrý a červený agent musia dôjsť na svoje ciele, pričom si musia navzájom pomôcť (zbierať hviezdy, ktoré otvárajú dvere, a stáť naraz na synchronizačných bunkách).</p>
+<h4>Problém: kto za čo?</h4>
+<p>Ak je odmena spoločná, agent nevie, či uspel vďaka sebe, alebo vďaka kolegovi. Hrozí, že sa jeden naučí spoliehať na druhého. Tomu sa hovorí <b>priraďovanie zásluh</b> (angl. credit assignment).</p>
+<h4>Riešenie: MA-POCA</h4>
+<p>Algoritmus MA-POCA používa <b>centralizovaného kritika</b>, ktorý počas tréningu vidí všetkých agentov a odhaduje, o koľko by bol výsledok horší bez konkrétneho agenta. Pri samotnom konaní už každý agent rozhoduje len zo svojich pozorovaní (<b>CTDE</b>). Postup krok za krokom je v podzáložke „Teória: MA-POCA“.</p>
+<p class="theory-links">Ďalej: <a href="#" class="goto" data-goto="training">vráť sa k základom: odmena a politika</a></p></div></details>
+
+
+  <!-- Sub-tabs -->
+  <div class="sub-tabs">
+    <button class="sub-tab active" data-sub="coop-replay">🤝 Živá ukážka</button>
+    <button class="sub-tab" data-sub="coop-teoria">📚 Teória: MA-POCA</button>
+  </div>
+
+  <!-- Sub-panel: Živá ukážka -->
+  <div class="sub-panel active" id="sub-coop-replay">
+  <div class="coop-layout">
+
+    <!-- ── ĽAVÝ STĹPEC: canvas + ovládanie ── -->
+    <div class="coop-left">
+
+      <!-- Herná plocha -->
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">🤝 Kooperatívna hra dvoch agentov — MA-POCA (8×8)</span>
+          <span id="coopEpBadge" class="coop-badge">–</span>
+        </div>
+        <div class="coop-canvas-wrap">
+          <canvas id="coopBoard"></canvas>
+        </div>
+        <div id="coopBoardInfo" class="coop-board-info">–</div>
+
+        <!-- Stav hry -->
+        <div class="coop-indicators">
+          <span class="coop-ind coop-ind-off" id="indBlueStar">⭐ Modrá hviezda</span>
+          <span class="coop-ind coop-ind-off" id="indRedStar">⭐ Červená hviezda</span>
+          <span class="coop-ind coop-ind-off" id="indBlueDoor">🔓 Modré dvere</span>
+          <span class="coop-ind coop-ind-off" id="indRedDoor">🔓 Červené dvere</span>
+          <span class="coop-ind coop-ind-off" id="indBlueSync">📍 Modrá synchr. bunka</span>
+          <span class="coop-ind coop-ind-off" id="indRedSync">📍 Červená synchr. bunka</span>
+          <span class="coop-ind coop-ind-off" id="indSyncLatch">🔗 Synchronizačný zámok</span>
+        </div>
+
+        <!-- Ovládacie prvky -->
+        <div class="coop-controls">
+          <button class="btn btn-primary" id="coopPlayBtn">▶ Spustiť</button>
+          <button class="btn" id="coopPrevBtn">◀ Späť</button>
+          <button class="btn" id="coopNextBtn">Krok ▶|</button>
+          <button class="btn" id="coopResetBtn" title="Znova">↺</button>
+          <div class="coop-speed">
+            <label for="coopSpeedSlider" style="font-size:11px;color:var(--muted)">Rýchlosť</label>
+            <input type="range" id="coopSpeedSlider" min="100" max="1200" value="600" step="50" style="width:90px">
+            <span id="coopSpeedLabel" style="font-size:11px;color:var(--muted);min-width:46px">600 ms</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pravdepodobnosti akcií -->
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">🎲 Pravdepodobnosti akcií</span>
+        </div>
+        <div class="coop-probs-row">
+          <div class="coop-probs-col">
+            <div class="coop-probs-agent" style="color:var(--blue-agent,#2a78d6)">🔵 Modrý agent</div>
+            <div id="coopBlueProbs"></div>
+          </div>
+          <div class="coop-probs-sep"></div>
+          <div class="coop-probs-col">
+            <div class="coop-probs-agent" style="color:var(--red-agent,#e34948)">🔴 Červený agent</div>
+            <div id="coopRedProbs"></div>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- /coop-left -->
+
+    <!-- ── PRAVÝ STĹPEC: výber epizódy + krivka + štatistiky ── -->
+    <div class="coop-right">
+
+      <!-- Výber epizódy -->
+      <div class="card">
+        <div class="card-header"><span class="card-title">🎬 Výber epizódy</span></div>
+        <div style="padding:10px 16px 14px">
+          <select id="coopEpisodeSelect" class="coop-select"></select>
+          <div id="coopLoadInfo" style="font-size:11px;color:var(--muted);margin-top:5px"></div>
+        </div>
+      </div>
+
+      <!-- Krivka učenia -->
+      <div class="card">
+        <div class="card-header"><span class="card-title">📉 Krivka učenia (zlepšenie agentov)</span></div>
+        <div style="padding:10px 12px 6px;height:168px;position:relative">
+          <canvas id="coopLearningChart"></canvas>
+        </div>
+        <div style="padding:0 14px 10px;font-size:11px;color:var(--muted)">
+          🟢 výhra &nbsp;🔴 vypršal čas &nbsp;—&nbsp; 149 tis. → 500 krokov, 2 mil. a viac → 16 krokov
+        </div>
+      </div>
+
+      <!-- Priebeh epizódy -->
+      <div class="card">
+        <div class="card-header"><span class="card-title">📊 Priebeh epizódy</span></div>
+        <div class="coop-stats-row">
+          <div class="coop-stat">
+            <div class="coop-stat-val mono" id="coopStepDisp">0 / 0</div>
+            <div class="coop-stat-lbl">Krok</div>
+          </div>
+          <div class="coop-stat">
+            <div class="coop-stat-val" id="coopResultDisp">–</div>
+            <div class="coop-stat-lbl">Výsledok</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Legenda -->
+      <div class="card">
+        <div class="card-header"><span class="card-title">📌 Legenda</span></div>
+        <div class="coop-legend">
+          <div class="coop-leg-row">
+            <span class="coop-leg-dot" style="background:#2a78d6"></span>
+            Modrý agent — štart (1,6) → cieľ (1,0)
+          </div>
+          <div class="coop-leg-row">
+            <span class="coop-leg-dot" style="background:#e34948"></span>
+            Červený agent — štart (6,6) → cieľ (6,0)
+          </div>
+          <div class="coop-leg-row">
+            <span style="color:#6b7280;font-weight:700">━━</span>
+            Bariéra 1 (y=3) — sivý múr; <span style="color:#2a78d6">modrý</span>/<span style="color:#e34948">červený</span> úsek = dvere
+          </div>
+          <div class="coop-leg-row">
+            <span style="color:#6b7280;font-weight:700">━━</span>
+            Bariéra 2 (y=1) — otvorí sa po synchronizácii (prerušovaná čiara)
+          </div>
+          <div class="coop-leg-row">
+            <span style="color:#6b7280;font-weight:700">┃</span>
+            Zvislý múr (x=3, y=4–7)
+          </div>
+          <div class="coop-leg-row">
+            <span style="color:#2a78d6;font-size:1.1em">★</span>
+            Modrá hviezda (2,5) — zbieraním sa otvoria modré dvere
+          </div>
+          <div class="coop-leg-row">
+            <span style="color:#e34948;font-size:1.1em">★</span>
+            Červená hviezda (5,5) — zbieraním sa otvoria červené dvere
+          </div>
+          <div class="coop-leg-row">
+            <span class="coop-leg-dot" style="background:#2a78d6;opacity:.6"></span>
+            Synchronizačná bunka modrého (2,2) — obaja agenti na nej musia stáť naraz
+          </div>
+          <div class="coop-leg-row">
+            <span class="coop-leg-dot" style="background:#e34948;opacity:.6"></span>
+            Synchronizačná bunka červeného (1,2) — obaja agenti na nej musia stáť naraz
+          </div>
+        </div>
+      </div>
+
+    </div><!-- /coop-right -->
+  </div><!-- /coop-layout -->
+  </div><!-- /sub-coop-replay -->
+
+  <!-- ══ Sub-panel: Teória: MA-POCA ══ -->
+  <div class="sub-panel" id="sub-coop-teoria">
+    <div style="max-width:900px;margin:0 auto;padding:4px 0 32px">
+
+      <!-- Intro -->
+      <p style="font-size:0.85rem;color:var(--ink2);line-height:1.65;padding:16px 16px 4px">
+        <strong>MA-POCA</strong> (angl. Multi-Agent POsthumous Credit Assignment, t. j. posthumné priraďovanie zásluh viacerým agentom) je algoritmus kooperatívneho multiagentového učenia od tímu Unity (Juliani a kol., 2022). Rieši tento problém: agenti dostanú
+        <em>jednu skupinovú odmenu</em> za výsledok celého tímu, ale nevieme, aký <strong>podiel zásluhy</strong>
+        patrí ktorému agentovi. MA-POCA používa princíp <strong>CTDE</strong> —
+        tréning je <em>centralizovaný</em> (hodnotiaca sieť vidí pozorovania a akcie všetkých agentov), ale samotné konanie je <em>decentralizované</em> (každý agent rozhoduje iba podľa vlastných pozorovaní, bez komunikácie).
+      </p>
+
+      <!-- CTDE Canvas karta -->
+      <div class="card" style="margin:12px 16px 0">
+        <div class="card-header">
+          <span class="card-title">Centralizované trénovanie, decentralizované konanie (CTDE)</span>
+          <span class="card-hint" id="mapoca-phase-badge" style="font-family:var(--mono);font-size:.74rem;color:var(--accent2)">Prehľad architektúry</span>
+        </div>
+        <div class="sim-controls" style="padding:10px 16px;gap:8px">
+          <button class="btn btn-secondary" id="mapocaPrevBtn">◀ Späť</button>
+          <button class="btn btn-primary"   id="mapocaNextBtn">Ďalej ▶</button>
+        </div>
+        <div style="padding:0 16px 4px;overflow-x:auto">
+          <canvas id="mapocaCanvas" width="820" height="250"
+                  style="max-width:100%;height:auto;display:block;margin:0 auto"></canvas>
+        </div>
+        <div style="padding:4px 16px 12px;font-size:0.76rem;color:var(--muted);display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+          <span>Fáza <code id="mapoca-phase-num" style="color:var(--accent)">1/7</code></span>
+          <span id="mapoca-phase-desc">Prehľad architektúry</span>
+        </div>
+      </div>
+
+      <!-- 3 mechanizmy -->
+      <div class="sp-mech-grid" style="margin:16px 16px 0">
+
+        <div class="card" style="padding:14px 16px">
+          <div style="font-size:0.8rem;font-weight:600;margin-bottom:6px">🧠 Centralizovaná hodnotiaca sieť (kritik)</div>
+          <p style="font-size:0.78rem;color:var(--ink2);line-height:1.6;margin:0">
+            Počas tréningu má kritik prístup k pozorovaniam <em>všetkých</em> agentov naraz.
+            Odhaduje skupinovú hodnotu stavu <code>V(s_B, a_B, s_R, a_R)</code>.
+            Vďaka tomu vie zásluhy priradiť presnejšie — agenti sa neučia zo spoločného signálu naslepo, ale podľa informovaného odhadu svojho príspevku.
+          </p>
+        </div>
+
+        <div class="card" style="padding:14px 16px">
+          <div style="font-size:0.8rem;font-weight:600;margin-bottom:6px">🔗 Priraďovanie zásluh (pozornosť)</div>
+          <p style="font-size:0.78rem;color:var(--ink2);line-height:1.6;margin:0">
+            MA-POCA používa <strong>pozornostný mechanizmus</strong> na výpočet kontrafaktuálnej zásluhy:
+            <em>„O koľko by sa zhoršil skupinový výsledok, keby agent chýbal?"</em>
+            Váhy <code>α_B, α_R</code> sa naučia automaticky počas tréningu — agent, ktorý viac prispel k úspechu, dostane úmerne väčšiu úpravu siete.
+          </p>
+        </div>
+
+        <div class="card" style="padding:14px 16px">
+          <div style="font-size:0.8rem;font-weight:600;margin-bottom:6px">👻 Posthumné priraďovanie</div>
+          <p style="font-size:0.78rem;color:var(--ink2);line-height:1.6;margin:0">
+            Kľúčová inovácia: keď agent <em>opustí prostredie</em> skôr, ako epizóda skončí (napr. bol vyradený), algoritmus mu zásluhu spätne priradí aj za kroky po jeho odchode. To umožňuje tréning v prostrediach s <strong>variabilným počtom agentov</strong>
+            a zabráni podceneniu agentov, ktorí zanikli skoro.
+          </p>
+        </div>
+
+      </div>
+
+      <!-- Historické míľniky -->
+      <div class="card" style="margin:16px 16px 0">
+        <div class="card-header">
+          <span class="card-title">Míľniky kooperatívneho multiagentového učenia</span>
+          <span class="card-hint">Posúvaj →</span>
+        </div>
+        <div class="sp-milestones">
+
+          <div class="sp-milestone">
+            <div class="sp-milestone-year">2003</div>
+            <div class="sp-milestone-name">Priraďovanie zásluh</div>
+            <div class="sp-milestone-desc">Prvé formálne štúdie priraďovania zásluh v kooperatívnom multiagentovom učení — ako spravodlivo rozdeliť tímovú odmenu medzi agentov.</div>
+          </div>
+
+          <div class="sp-milestone">
+            <div class="sp-milestone-year">2017</div>
+            <div class="sp-milestone-name">CommNet / BiCNet</div>
+            <div class="sp-milestone-desc">Agenti si posielajú správy cez neurónovú sieť — prvé pokusy o učenú komunikáciu medzi agentmi.</div>
+          </div>
+
+          <div class="sp-milestone">
+            <div class="sp-milestone-year">2018</div>
+            <div class="sp-milestone-name">QMIX</div>
+            <div class="sp-milestone-desc">Monotónny rozklad hodnoty: každý agent má vlastnú Q-funkciu a tie spája zmiešavacia sieť. Dnes bežný základ pre kooperatívne učenie.</div>
+          </div>
+
+          <div class="sp-milestone">
+            <div class="sp-milestone-year">2019</div>
+            <div class="sp-milestone-name">OpenAI Five</div>
+            <div class="sp-milestone-desc">Tím 5 agentov porazil majstrov sveta v Dota 2. Každý agent má vlastnú politiku, všetci zdieľajú skupinovú odmenu.</div>
+          </div>
+
+          <div class="sp-milestone">
+            <div class="sp-milestone-year">2021</div>
+            <div class="sp-milestone-name">HAPPO / HATRPO</div>
+            <div class="sp-milestone-desc">Kooperatívne PPO/TRPO pre rôznorodých agentov s matematickou zárukou, že sa skupinová politika nezhoršuje.</div>
+          </div>
+
+          <div class="sp-milestone">
+            <div class="sp-milestone-year">2022</div>
+            <div class="sp-milestone-name">MA-POCA (Unity)</div>
+            <div class="sp-milestone-desc">Juliani a kol. vydali MA-POCA s pozornostným priraďovaním zásluh a posthumným priraďovaním. Je priamo podporovaný v ml-agents od verzie 0.28 — použitý v tejto práci.</div>
+          </div>
+
+        </div>
+      </div>
+
+    </div>
+  </div><!-- /sub-coop-teoria -->
+
+</div><!-- /page-coop -->
+
+<script src="chart.umd.js"></script>
+<script src="static-api.js"></script>
+<script src="script.js"></script>
+<script src="episodes_bundle.js"></script>
+<script src="marl.js"></script>
+<script src="coop_episodes_bundle.js"></script>
+<script src="coop.js"></script>
+<script src="theory.js"></script>
+<script src="quiz-config.js"></script>
+<script src="quiz.js"></script>
+
+<script>
+/* ═══════════════════════════════════════════════════
+   SELF-PLAY CANVAS ANIMATION
+   Reálne dáta z tréningu QuoridorDuo (10M krokov)
+   Canvas ID: #selfPlayCanvas
+═══════════════════════════════════════════════════ */
+(function() {
+  'use strict';
+
+  /* ── Reálne ELO dáta (každých 100k krokov, index 0 = štart) ── */
+  const REAL_ELO = [
+    1200,      // 0 (init)
+    1209.187,  // 100k
+    1212.375,  // 200k
+    1186.930,  // 300k
+    1184.511,  // 400k
+    1183.238,  // 500k
+    1014.912,  // 600k
+    1143.987,  // 700k
+    1160.897,  // 800k
+    1014.083,  // 900k
+     935.132,  // 1.0M
+     904.407,  // 1.1M
+     928.070,  // 1.2M
+     907.594,  // 1.3M
+    1050.990,  // 1.4M
+     921.897,  // 1.5M
+     961.093,  // 1.6M
+     940.677,  // 1.7M
+     912.862,  // 1.8M
+     852.233,  // 1.9M
+     916.664,  // 2.0M
+     961.190,  // 2.1M
+     846.155,  // 2.2M
+     769.227,  // 2.3M  ← minimum
+     915.791,  // 2.4M
+    1124.421,  // 2.5M
+    1155.411,  // 2.6M
+    1205.411,  // 2.7M
+    1304.070,  // 2.8M
+    1386.267,  // 2.9M
+    1447.607,  // 3.0M
+    1464.796,  // 3.1M
+    1503.786,  // 3.2M
+    1605.571,  // 3.3M
+    1601.439,  // 3.4M
+    1771.307,  // 3.5M
+    1915.159,  // 3.6M
+    1862.605,  // 3.7M
+    1777.838,  // 3.8M
+    1941.055,  // 3.9M
+    1891.464,  // 4.0M
+    1932.714,  // 4.1M
+    1947.410,  // 4.2M
+    2052.230,  // 4.3M
+    1916.529,  // 4.4M
+    1915.069,  // 4.5M
+    2071.419,  // 4.6M
+    2044.032,  // 4.7M
+    2115.420,  // 4.8M
+    2122.447,  // 4.9M
+    2058.991,  // 5.0M
+    2068.121,  // 5.1M
+    1962.979,  // 5.2M
+    1948.268,  // 5.3M
+    1850.321,  // 5.4M
+    1778.030,  // 5.5M
+    1777.038,  // 5.6M
+    2019.328,  // 5.7M
+    1892.909,  // 5.8M
+    1913.050,  // 5.9M
+    2033.219,  // 6.0M
+    2120.366,  // 6.1M
+    2084.074,  // 6.2M
+    2178.184,  // 6.3M
+    2001.288,  // 6.4M
+    2072.345,  // 6.5M
+    2136.142,  // 6.6M
+    2227.949,  // 6.7M
+    2127.309,  // 6.8M
+    2134.942,  // 6.9M
+    2208.242,  // 7.0M
+    2122.434,  // 7.1M
+    2148.035,  // 7.2M
+    2168.210,  // 7.3M
+    2043.168,  // 7.4M
+    1927.476,  // 7.5M
+    2001.305,  // 7.6M
+    2140.811,  // 7.7M
+    1986.534,  // 7.8M
+    2119.835,  // 7.9M
+    2229.973,  // 8.0M
+    2175.215,  // 8.1M
+    2283.292,  // 8.2M
+    2439.260,  // 8.3M
+    2375.477,  // 8.4M
+    2444.650,  // 8.5M
+    2355.431,  // 8.6M
+    2485.927,  // 8.7M
+    2450.004,  // 8.8M
+    2515.244,  // 8.9M
+    2461.446,  // 9.0M
+    2421.855,  // 9.1M
+    2404.823,  // 9.2M
+    2400.260,  // 9.3M
+    2413.551,  // 9.4M
+    2422.949,  // 9.5M
+    2415.685,  // 9.6M
+    2371.758,  // 9.7M
+    2366.028,  // 9.8M
+    2359.511,  // 9.9M
+    2382.333,  // 10.0M
+  ];
+
+  /* ── Reálne Priemerná odmena dáta (index 0 = štart, neutrálna 0) ── */
+  const REAL_REWARD = [
+    0.000,    // 0 (init)
+    0.082,    // 100k
+    0.082,    // 200k
+   -0.082,    // 300k
+    0.082,    // 400k
+    0.000,    // 500k
+   -0.082,    // 600k
+    0.082,    // 700k
+    0.082,    // 800k
+    0.082,    // 900k
+    0.245,    // 1.0M
+    0.327,    // 1.1M
+    0.327,    // 1.2M
+    0.572,    // 1.3M
+    0.572,    // 1.4M
+    0.490,    // 1.5M
+    0.327,    // 1.6M
+    0.000,    // 1.7M
+   -0.731,    // 1.8M
+   -0.490,    // 1.9M
+   -0.082,    // 2.0M
+   -0.408,    // 2.1M
+   -0.164,    // 2.2M
+   -0.245,    // 2.3M
+   -0.082,    // 2.4M
+   -0.164,    // 2.5M
+    0.164,    // 2.6M
+    0.164,    // 2.7M
+    0.082,    // 2.8M
+    0.572,    // 2.9M
+    0.572,    // 3.0M
+    0.735,    // 3.1M
+    0.735,    // 3.2M
+    0.898,    // 3.3M
+    0.980,    // 3.4M
+    0.898,    // 3.5M
+    1.107,    // 3.6M
+    0.980,    // 3.7M
+    0.898,    // 3.8M
+    0.735,    // 3.9M
+    0.572,    // 4.0M
+    0.653,    // 4.1M
+    0.572,    // 4.2M
+    0.572,    // 4.3M
+    0.490,    // 4.4M
+    0.490,    // 4.5M
+    0.408,    // 4.6M
+    0.408,    // 4.7M
+    0.572,    // 4.8M
+    0.490,    // 4.9M
+    0.572,    // 5.0M
+    0.490,    // 5.1M
+    0.653,    // 5.2M
+    0.572,    // 5.3M
+    0.653,    // 5.4M
+    0.490,    // 5.5M
+    0.408,    // 5.6M
+    0.572,    // 5.7M
+    0.490,    // 5.8M
+    0.572,    // 5.9M
+    0.408,    // 6.0M
+    0.490,    // 6.1M
+    0.490,    // 6.2M
+    0.408,    // 6.3M
+    0.490,    // 6.4M
+    0.327,    // 6.5M
+    0.327,    // 6.6M
+    0.245,    // 6.7M
+    0.164,    // 6.8M
+    0.082,    // 6.9M
+    0.082,    // 7.0M
+    0.000,    // 7.1M
+   -0.082,    // 7.2M
+    0.082,    // 7.3M
+    0.000,    // 7.4M
+   -0.082,    // 7.5M
+   -0.082,    // 7.6M
+   -0.082,    // 7.7M
+   -0.164,    // 7.8M
+   -0.082,    // 7.9M
+   -0.082,    // 8.0M
+   -0.164,    // 8.1M
+   -0.082,    // 8.2M
+   -0.164,    // 8.3M
+   -0.082,    // 8.4M
+   -0.164,    // 8.5M
+   -0.082,    // 8.6M
+   -0.082,    // 8.7M
+   -0.164,    // 8.8M
+   -0.114,    // 8.9M
+   -0.098,    // 9.0M
+   -0.196,    // 9.1M
+   -0.235,    // 9.2M
+    0.082,    // 9.3M
+   -0.082,    // 9.4M
+   -0.147,    // 9.5M
+   -0.075,    // 9.6M
+   -0.126,    // 9.7M
+   -0.116,    // 9.8M
+   -0.060,    // 9.9M
+   -0.102,    // 10.0M
+  ];
+
+  /* ── Constants ── */
+  const MAX_T    = REAL_ELO.length - 1;  // 100 ticks = 10M krokov
+  const SAVE_T   = 10;   // snapshot každých 10 tickov (1M krokov)
+  const SWAP_T   = 5;    // swap každých 5 tickov (500k krokov)
+  const POOL_MAX = 5;    // viditeľné sloty v poole
+  const MS_BASE  = 440;  // ms/tick pri rýchlosti 1×
+
+  /* ── Mulberry32 PRNG (len pre výber súpera) ── */
+  let seed = 0;
+  function rand() {
+    seed = (seed + 0x6D2B79F5) | 0;
+    let z = Math.imul(seed ^ (seed >>> 15), seed | 1);
+    z ^= z + Math.imul(z ^ (z >>> 7), z | 61);
+    return ((z ^ (z >>> 14)) >>> 0) / 4294967296;
+  }
+
+  /* ── State ── */
+  let eloSeq = REAL_ELO.map(v => Math.round(v));
+  let tick = 0, playing = false, rafId = null, lastTime = 0;
+  let pool = [];          // array of {tick, elo} snapshots
+  let curOpp = 'najnovší';  // 'latest' or pool index
+
+  /* ── DOM refs ── */
+  const canvas   = document.getElementById('selfPlayCanvas');
+  if (!canvas) return; // guard: panel not loaded yet
+  const ctx      = canvas.getContext('2d');
+  const playBtn  = document.getElementById('spPlayBtn');
+  const pauseBtn = document.getElementById('spPauseBtn');
+  const resetBtn = document.getElementById('spResetBtn');
+  const speedSel = document.getElementById('spSpeedSel');
+  const statStep = document.getElementById('sp-stat-step');
+  const statElo  = document.getElementById('sp-stat-elo');
+  const statOpp  = document.getElementById('sp-stat-opp');
+  const statPool = document.getElementById('sp-stat-pool');
+  const statRew  = document.getElementById('sp-stat-rew');
+  const phaseBadge = document.getElementById('sp-phase-badge');
+
+  /* ── CSS token reader ── */
+  function tok(name) {
+    return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  }
+
+  /* ── Canvas sizing (HiDPI) ── */
+  function resizeCanvas() {
+    const dpr = window.devicePixelRatio || 1;
+    const W   = canvas.offsetWidth || 860;
+    const H   = 270;
+    canvas.width  = W * dpr;
+    canvas.height = H * dpr;
+    canvas.style.height = H + 'px';
+    ctx.scale(dpr, dpr);
+    return { W, H };
+  }
+
+  /* ── Draw ── */
+  function draw() {
+    const { W, H } = resizeCanvas();
+    ctx.clearRect(0, 0, W, H);
+
+    const accent  = tok('--accent')   || '#2a78d6';
+    const warn    = tok('--warn-col') || '#eda100';
+    const good    = tok('--good')     || '#006300';
+    const ink2    = tok('--ink2')     || '#52514e';
+    const muted   = tok('--muted')    || '#898781';
+    const border  = tok('--border')   || '#e1e0d9';
+    const surface = tok('--surface')  || '#fcfcfb';
+    const ink     = tok('--ink')      || '#0b0b0b';
+
+    const PAD = { l: 54, r: 54, t: 24, b: 36 };
+    const rewCol = tok('--warn-col') || '#eda100';
+    const eloH  = 170;  // ELO chart height
+    const poolY = eloH + PAD.t + 20;
+    const poolH = H - poolY - PAD.b;
+    const chartW = W - PAD.l - PAD.r;
+
+    /* — ELO curve background — */
+    ctx.fillStyle = surface;
+    ctx.strokeStyle = border;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.rect(PAD.l, PAD.t, chartW, eloH);
+    ctx.fill(); ctx.stroke();
+
+    /* — Y axis ticks & grid — */
+    const eloMin = 650, eloMax = 2650;
+    const eloRange = eloMax - eloMin;
+    [800, 1000, 1200, 1400, 1600, 1800, 2000, 2200, 2400].forEach(v => {
+      const y = PAD.t + eloH - ((v - eloMin) / eloRange) * eloH;
+      ctx.strokeStyle = border;
+      ctx.lineWidth = 0.5;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath(); ctx.moveTo(PAD.l, y); ctx.lineTo(PAD.l + chartW, y); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = muted;
+      ctx.font = '10px ' + (tok('--mono') || 'monospace');
+      ctx.textAlign = 'right';
+      ctx.fillText(v, PAD.l - 4, y + 3.5);
+    });
+
+    /* — Swap-opponent event lines — */
+    for (let t = SWAP_T; t <= tick; t += SWAP_T) {
+      const x = PAD.l + (t / MAX_T) * chartW;
+      ctx.strokeStyle = warn + '55';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([2, 3]);
+      ctx.beginPath(); ctx.moveTo(x, PAD.t); ctx.lineTo(x, PAD.t + eloH); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    /* — Snapshot event lines — */
+    for (let t = SAVE_T; t <= tick; t += SAVE_T) {
+      const x = PAD.l + (t / MAX_T) * chartW;
+      ctx.strokeStyle = good + '44';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([]);
+      ctx.beginPath(); ctx.moveTo(x, PAD.t); ctx.lineTo(x, PAD.t + eloH); ctx.stroke();
+    }
+
+    /* — ELO area fill — */
+    if (tick > 0) {
+      ctx.beginPath();
+      ctx.moveTo(PAD.l, PAD.t + eloH);
+      for (let t = 0; t <= tick; t++) {
+        const x = PAD.l + (t / MAX_T) * chartW;
+        const y = PAD.t + eloH - ((eloSeq[t] - eloMin) / eloRange) * eloH;
+        t === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+      }
+      const xEnd = PAD.l + (tick / MAX_T) * chartW;
+      ctx.lineTo(xEnd, PAD.t + eloH);
+      ctx.closePath();
+      ctx.fillStyle = accent + '18';
+      ctx.fill();
+    }
+
+    /* — ELO line — */
+    if (tick > 0) {
+      ctx.beginPath();
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 2.2;
+      ctx.lineJoin = 'round';
+      for (let t = 0; t <= tick; t++) {
+        const x = PAD.l + (t / MAX_T) * chartW;
+        const y = PAD.t + eloH - ((eloSeq[t] - eloMin) / eloRange) * eloH;
+        t === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+
+      /* — Current ELO dot — */
+      const cx = PAD.l + (tick / MAX_T) * chartW;
+      const cy = PAD.t + eloH - ((eloSeq[tick] - eloMin) / eloRange) * eloH;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+      ctx.fillStyle = accent;
+      ctx.fill();
+      ctx.strokeStyle = surface;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      /* — ELO label — */
+      ctx.fillStyle = accent;
+      ctx.font = 'bold 11px ' + (tok('--mono') || 'monospace');
+      ctx.textAlign = 'left';
+      const labelX = Math.min(cx + 8, W - 60);
+      ctx.fillText('ELO ' + eloSeq[tick], labelX, cy - 6);
+    }
+
+    /* — Priemerná odmena line — */
+    const rewMin = -1.0, rewMax = 1.2;
+    const rewRange = rewMax - rewMin;
+    const rewToY = v => PAD.t + eloH - ((v - rewMin) / rewRange) * eloH;
+
+    if (tick > 0) {
+      ctx.beginPath();
+      ctx.strokeStyle = rewCol + 'cc';
+      ctx.lineWidth = 1.6;
+      ctx.lineJoin = 'round';
+      ctx.setLineDash([5, 3]);
+      for (let t = 0; t <= tick; t++) {
+        const x = PAD.l + (t / MAX_T) * chartW;
+        const y = rewToY(REAL_REWARD[t]);
+        t === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      /* — Reward dot — */
+      const rx = PAD.l + (tick / MAX_T) * chartW;
+      const ry = rewToY(REAL_REWARD[tick]);
+      ctx.beginPath();
+      ctx.arc(rx, ry, 4, 0, Math.PI * 2);
+      ctx.fillStyle = rewCol;
+      ctx.fill();
+      ctx.strokeStyle = surface;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+
+    /* — Zero line for Priemerná odmena — */
+    {
+      const y0 = rewToY(0);
+      ctx.strokeStyle = rewCol + '33';
+      ctx.lineWidth = 0.8;
+      ctx.setLineDash([2, 4]);
+      ctx.beginPath(); ctx.moveTo(PAD.l, y0); ctx.lineTo(PAD.l + chartW, y0); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    /* — Right Y axis (Priemerná odmena) — */
+    const rightX = PAD.l + chartW;
+    [-1.0, -0.5, 0, 0.5, 1.0].forEach(v => {
+      const y = rewToY(v);
+      ctx.fillStyle = rewCol + 'bb';
+      ctx.font = '9px ' + (tok('--mono') || 'monospace');
+      ctx.textAlign = 'left';
+      ctx.fillText(v.toFixed(1), rightX + 5, y + 3.5);
+    });
+    ctx.fillStyle = rewCol + 'bb';
+    ctx.font = '9px ' + (tok('--font') || 'sans-serif');
+    ctx.save();
+    ctx.translate(rightX + 46, PAD.t + eloH / 2);
+    ctx.rotate(Math.PI / 2);
+    ctx.textAlign = 'center';
+    ctx.fillText('Priemerná odmena', 0, 0);
+    ctx.restore();
+
+    /* — X axis label — */
+    ctx.fillStyle = muted;
+    ctx.font = '10px ' + (tok('--font') || 'sans-serif');
+    ctx.textAlign = 'center';
+    ctx.fillText('Tréningové kroky (reálne dáta QuoridorDuo)', PAD.l + chartW / 2, PAD.t + eloH + 14);
+    ['0', '2M', '4M', '6M', '8M', '10M'].forEach((lbl, i) => {
+      const x = PAD.l + (i / 5) * chartW;
+      ctx.fillText(lbl, x, PAD.t + eloH + 26);
+    });
+
+    /* ── Pool row ── */
+    const slotW  = 42, slotH = poolH, slotGap = 8;
+    const poolRowX = PAD.l;
+
+    ctx.fillStyle = muted;
+    ctx.font = '10px ' + (tok('--font') || 'sans-serif');
+    ctx.textAlign = 'left';
+    ctx.fillText('Snapshot pool:', poolRowX, poolY + 10);
+
+    for (let i = 0; i < POOL_MAX; i++) {
+      const sx = poolRowX + 100 + i * (slotW + slotGap);
+      const sy = poolY;
+
+      const snap = pool[pool.length - 1 - (POOL_MAX - 1 - i)];
+      const filled = snap !== undefined;
+      const isOpp  = filled && (curOpp === 'pool' && pool[pool.length - 1 - (POOL_MAX - 1 - i)] === pool[pool.length - 1 - (POOL_MAX - 1 - i)]);
+
+      ctx.fillStyle = filled ? (good + '28') : border + '44';
+      ctx.strokeStyle = filled ? good : border;
+      ctx.lineWidth = filled ? 1.5 : 1;
+      ctx.beginPath();
+      ctx.roundRect(sx, sy, slotW, slotH - 4, 4);
+      ctx.fill(); ctx.stroke();
+
+      if (filled) {
+        ctx.fillStyle = good;
+        ctx.font = 'bold 10px ' + (tok('--mono') || 'monospace');
+        ctx.textAlign = 'center';
+        ctx.fillText('S' + snap.tick, sx + slotW / 2, sy + slotH / 2 - 2);
+        ctx.font = '9px ' + (tok('--mono') || 'monospace');
+        ctx.fillStyle = ink2;
+        ctx.fillText(snap.elo, sx + slotW / 2, sy + slotH / 2 + 10);
+      } else {
+        ctx.fillStyle = border;
+        ctx.font = '14px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('·', sx + slotW / 2, sy + slotH / 2 + 2);
+      }
+    }
+
+    /* — Legend — */
+    const legX = PAD.l + 100 + POOL_MAX * (slotW + slotGap) + 16;
+    const legY = poolY + 4;
+    const legItems = [
+      { col: good,   label: '▌ snapshot uložený'  },
+      { col: warn,   label: '┊ zmena súpera'       },
+      { col: accent, label: '— krivka ELO'         },
+      { col: rewCol, label: '╌ Priemerná odmena'        },
+    ];
+    ctx.font = '10px ' + (tok('--font') || 'sans-serif');
+    legItems.forEach((item, i) => {
+      ctx.fillStyle = item.col;
+      ctx.textAlign = 'left';
+      ctx.fillText(item.label, legX, legY + i * 14);
+    });
+  }
+
+  /* ── Tick logic ── */
+  function doTick() {
+    tick = Math.min(tick + 1, MAX_T);
+    if (tick % SAVE_T === 0) {
+      pool.push({ tick: tick, elo: eloSeq[tick] });
+      if (pool.length > POOL_MAX) pool.shift();
+    }
+    if (tick % SWAP_T === 0) {
+      seed += tick; // evolve seed so opp choice varies
+      if (pool.length > 0 && rand() > 0.5) {
+        const idx = Math.floor(rand() * pool.length);
+        curOpp = 'zásobník·' + pool[idx].tick;
+      } else {
+        curOpp = 'najnovší';
+      }
+    }
+    updateStats();
+    draw();
+    if (tick >= MAX_T) {
+      playing = false;
+      playBtn.style.display  = '';
+      pauseBtn.style.display = 'none';
+      if (phaseBadge) phaseBadge.textContent = '✓ Tréning dokončený';
+    }
+  }
+
+  function updateStats() {
+    const steps = tick * 100000;
+    const kstep = steps >= 1000000
+      ? (steps / 1000000).toFixed(1) + ' M'
+      : (steps / 1000).toFixed(0) + ' k';
+    if (statStep) statStep.textContent = kstep;
+    if (statElo)  statElo.textContent  = eloSeq[tick];
+    if (statOpp)  statOpp.textContent  = curOpp;
+    if (statPool) statPool.textContent = pool.length + ' / ' + POOL_MAX;
+    if (statRew) {
+      const r = REAL_REWARD[tick];
+      statRew.textContent = (r >= 0 ? '+' : '') + r.toFixed(3);
+      statRew.style.color = r < 0 ? 'var(--error, #c0392b)' : 'var(--good, #006300)';
+    }
+    if (phaseBadge) {
+      phaseBadge.textContent = tick <= 23  ? '🔵 Nestabilita (ELO klesá)'
+                             : tick <= 43  ? '🟡 Silný rast ELO'
+                             : tick <= 85  ? '🟠 Plateaux ~2000–2200'
+                             :               '🟢 Konvergencia ~2400+';
+    }
+  }
+
+  /* ── Animation loop ── */
+  function loop(ts) {
+    if (!playing) return;
+    const speedMul = parseFloat(speedSel ? speedSel.value : '2');
+    const interval = MS_BASE * speedMul;
+    if (ts - lastTime >= interval) {
+      lastTime = ts;
+      doTick();
+      if (!playing) return;
+    }
+    rafId = requestAnimationFrame(loop);
+  }
+
+  /* ── Controls ── */
+  if (playBtn) playBtn.addEventListener('click', function() {
+    if (tick >= MAX_T) resetState();
+    playing = true;
+    playBtn.style.display  = 'none';
+    pauseBtn.style.display = '';
+    lastTime = 0;
+    rafId = requestAnimationFrame(loop);
+  });
+
+  if (pauseBtn) pauseBtn.addEventListener('click', function() {
+    playing = false;
+    cancelAnimationFrame(rafId);
+    playBtn.style.display  = '';
+    pauseBtn.style.display = 'none';
+  });
+
+  if (resetBtn) resetBtn.addEventListener('click', function() {
+    playing = false;
+    cancelAnimationFrame(rafId);
+    playBtn.style.display  = '';
+    pauseBtn.style.display = 'none';
+    resetState();
+  });
+
+  function resetState() {
+    tick = 0; pool = []; curOpp = 'najnovší'; seed = 7;
+    eloSeq = REAL_ELO.map(v => Math.round(v));
+    updateStats();
+    draw();
+    if (phaseBadge) phaseBadge.textContent = '';
+  }
+
+  /* ── Init ── */
+  resetState();
+  window.addEventListener('resize', draw);
+
+  /* ── Sub-tab visibility: re-draw when tab becomes active ── */
+  document.querySelectorAll('.sub-tab[data-sub="marl-teoria"]').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      setTimeout(draw, 50);
+    });
+  });
+
+})();
+</script>
+
+
+<script>
+/* ═══════════════════════════════════════════════════
+   MA-POCA CTDE — krokovanie (krok po kroku)
+   Canvas ID: #mapocaCanvas  (820 × 250)
+═══════════════════════════════════════════════════ */
+(function () {
+  'use strict';
+
+  var BLUE   = '#2a78d6';
+  var RED    = '#e34948';
+  var GREEN  = '#22c55e';
+  var PURPLE = '#a855f7';
+  var GREY   = '#6b7280';
+
+  var canvas, ctx;
+  var phase       = 0;
+  var initialized = false;
+  var PHASE_COUNT = 7;
+
+  var PHASES = [
+    'Prehľad architektúry',
+    'Pozorovanie (lokálne)',
+    'Decentralizované rozhodnutie',
+    'Skupinová odmena',
+    'Centralizovaný kritik vidí všetko',
+    'Priraďovanie zásluh (pozornosť)',
+    'Aktualizácia politík'
+  ];
+
+  var FOOTNOTES = [
+    'CTDE: kritik má globálny pohľad počas tréningu; agenti rozhodujú len lokálne.',
+    'Každý agent pozoruje len svoje lokálne okolie — nie celý stav hry.',
+    'Agenti sa rozhodujú nezávisle — bez znalosti akcií toho druhého.',
+    'Jedna odmena pre celý tím — komu patrí aká zásluha?',
+    'Kritik má plný pohľad — len počas tréningu, nie pri skutočnom vykonávaní.',
+    'Pozornostný mechanizmus počíta kontrafaktuálnu zásluhu každého agenta.',
+    'Každý agent dostane úpravu siete úmernú svojej zásluhe α.'
+  ];
+
+  /* ── Box definitions [x, y, w, h] ── */
+  var BX = {
+    bObs: [20,  15,  165, 46],
+    bPol: [20,  108, 165, 46],
+    bAct: [20,  196, 165, 36],
+    rObs: [635, 15,  165, 46],
+    rPol: [635, 108, 165, 46],
+    rAct: [635, 196, 165, 36],
+    crit: [310, 90,  200, 88],
+    rew:  [310, 10,  200, 54]
+  };
+
+  function bc(key) {
+    var b = BX[key]; return [b[0]+b[2]/2, b[1]+b[3]/2];
+  }
+  function be(key, side) {
+    var b = BX[key], x=b[0], y=b[1], w=b[2], h=b[3];
+    if (side==='top')    return [x+w/2, y];
+    if (side==='bottom') return [x+w/2, y+h];
+    if (side==='left')   return [x,     y+h/2];
+    if (side==='right')  return [x+w,   y+h/2];
+  }
+
+  function roundRect(x,y,w,h,r) {
+    ctx.beginPath();
+    ctx.moveTo(x+r,y);
+    ctx.lineTo(x+w-r,y); ctx.arcTo(x+w,y,  x+w,y+r,  r);
+    ctx.lineTo(x+w,y+h-r); ctx.arcTo(x+w,y+h,x+w-r,y+h,r);
+    ctx.lineTo(x+r,y+h); ctx.arcTo(x,y+h,  x,y+h-r,  r);
+    ctx.lineTo(x,y+r); ctx.arcTo(x,y,     x+r,y,     r);
+    ctx.closePath();
+  }
+
+  function box(key, col, alpha, glow, lbl, sub) {
+    var b = BX[key];
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    if (glow) { ctx.shadowColor = col; ctx.shadowBlur = 16; }
+    ctx.fillStyle   = col + '22';
+    ctx.strokeStyle = col;
+    ctx.lineWidth   = glow ? 2.5 : 1.5;
+    roundRect(b[0], b[1], b[2], b[3], 6);
+    ctx.fill(); ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    var cx = b[0]+b[2]/2, cy = b[1]+b[3]/2;
+    if (lbl) {
+      ctx.font = 'bold 13px sans-serif'; ctx.fillStyle = col;
+      ctx.fillText(lbl, cx, cy - (sub ? 9 : 0));
+    }
+    if (sub) {
+      ctx.font = '10px sans-serif'; ctx.fillStyle = col + 'aa';
+      ctx.fillText(sub, cx, cy + 10);
+    }
+    ctx.restore();
+  }
+
+  function arw(x1,y1, x2,y2, col, alpha) {
+    ctx.save(); ctx.globalAlpha = alpha;
+    ctx.strokeStyle = col; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
+    var ang = Math.atan2(y2-y1, x2-x1);
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.moveTo(x2, y2);
+    ctx.lineTo(x2-9*Math.cos(ang-0.42), y2-9*Math.sin(ang-0.42));
+    ctx.lineTo(x2-9*Math.cos(ang+0.42), y2-9*Math.sin(ang+0.42));
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+
+  function lbl(text, x, y, col, alpha, bold, size) {
+    ctx.save(); ctx.globalAlpha = alpha; ctx.fillStyle = col;
+    ctx.font = (bold?'bold ':'')+((size||11))+'px sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(text, x, y);
+    ctx.restore();
+  }
+
+  /* ── všetky boxy + šípy s danou priehľadnosťou ── */
+  function ghostAll(a) {
+    box('bObs', BLUE,   a, false, 'obs_B', 'lokálne pozorovanie');
+    box('bPol', BLUE,   a, false, 'π_B',   'politika');
+    box('bAct', BLUE,   a, false, 'a_B',   null);
+    box('rObs', RED,    a, false, 'obs_R', 'lokálne pozorovanie');
+    box('rPol', RED,    a, false, 'π_R',   'politika');
+    box('rAct', RED,    a, false, 'a_R',   null);
+    box('crit', PURPLE, a, false, 'Kritik', 'V(s_B,a_B,s_R,a_R)');
+    box('rew',  GREEN,  a, false, 'R', 'skupinová');
+    var la = a * 0.45;
+    arw(be('bObs','bottom')[0],be('bObs','bottom')[1], be('bPol','top')[0],be('bPol','top')[1], BLUE,   la);
+    arw(be('rObs','bottom')[0],be('rObs','bottom')[1], be('rPol','top')[0],be('rPol','top')[1], RED,    la);
+    arw(be('bPol','bottom')[0],be('bPol','bottom')[1], be('bAct','top')[0],be('bAct','top')[1], BLUE,   la);
+    arw(be('rPol','bottom')[0],be('rPol','bottom')[1], be('rAct','top')[0],be('rAct','top')[1], RED,    la);
+    arw(be('bObs','right')[0], be('bObs','right')[1],  310, 115,                                BLUE,   la*0.7);
+    arw(be('rObs','left')[0],  be('rObs','left')[1],   510, 115,                                RED,    la*0.7);
+    arw(be('bAct','right')[0], be('bAct','right')[1],  310, 158,                                BLUE,   la*0.4);
+    arw(be('rAct','left')[0],  be('rAct','left')[1],   510, 158,                                RED,    la*0.4);
+    arw(be('rew','bottom')[0], be('rew','bottom')[1],  be('crit','top')[0],be('crit','top')[1], GREEN,  la);
+    arw(310, 150, be('bPol','right')[0],be('bPol','right')[1],                                  PURPLE, la*0.5);
+    arw(510, 150, be('rPol','left')[0], be('rPol','left')[1],                                   PURPLE, la*0.5);
+  }
+
+  /* ══ Fázy — statické kresby ══ */
+  function drawPhase() {
+    ctx.clearRect(0, 0, 820, 250);
+    ghostAll(0.22);
+
+    switch (phase) {
+
+      case 0: /* Prehľad */
+        ghostAll(0.75);
+        lbl('🔵 Modrý agent', 102, 5, BLUE, 0.8, true, 11);
+        lbl('🔴 Červený agent', 718, 5, RED,  0.8, true, 11);
+        /* zvýraznenie každej skupiny */
+        box('bObs', BLUE,   1, true,  'obs_B', 'lokálne pozorovanie');
+        box('bPol', BLUE,   1, true,  'π_B',   'politika');
+        box('bAct', BLUE,   1, true,  'a_B',   null);
+        box('rObs', RED,    1, true,  'obs_R', 'lokálne pozorovanie');
+        box('rPol', RED,    1, true,  'π_R',   'politika');
+        box('rAct', RED,    1, true,  'a_R',   null);
+        box('crit', PURPLE, 1, true,  'Kritik', 'V(s_B,a_B,s_R,a_R)');
+        box('rew',  GREEN,  1, true,  'R', 'skupinová');
+        lbl('← decentralizované →', 410, 215, GREY, 0.55, false, 10);
+        lbl('↑ centralizovaný tréning ↑', 410, 230, GREY, 0.55, false, 10);
+        break;
+
+      case 1: /* Pozorovanie */
+        box('bObs', BLUE, 1, true, 'obs_B', 'lokálne pozorovanie');
+        box('rObs', RED,  1, true, 'obs_R', 'lokálne pozorovanie');
+        /* env symbol */
+        lbl('🌍 prostredie', 410, 125, GREY, 0.65, false, 13);
+        /* šípy od prostredia k obom agentom */
+        arw(410, 112, bc('bObs')[0], bc('bObs')[1], BLUE, 0.85);
+        arw(410, 112, bc('rObs')[0], bc('rObs')[1], RED,  0.85);
+        lbl('čiastočné pozorovanie', bc('bObs')[0], bc('bObs')[1]+28, BLUE, 0.6, false, 10);
+        lbl('čiastočné pozorovanie', bc('rObs')[0], bc('rObs')[1]+28, RED,  0.6, false, 10);
+        break;
+
+      case 2: /* Rozhodnutie */
+        box('bObs', BLUE, 0.6, false, 'obs_B', 'lokálne pozorovanie');
+        box('rObs', RED,  0.6, false, 'obs_R', 'lokálne pozorovanie');
+        arw(be('bObs','bottom')[0],be('bObs','bottom')[1], be('bPol','top')[0],be('bPol','top')[1], BLUE, 0.9);
+        arw(be('rObs','bottom')[0],be('rObs','bottom')[1], be('rPol','top')[0],be('rPol','top')[1], RED,  0.9);
+        box('bPol', BLUE, 1, true, 'π_B', 'politika');
+        box('rPol', RED,  1, true, 'π_R', 'politika');
+        arw(be('bPol','bottom')[0],be('bPol','bottom')[1], be('bAct','top')[0],be('bAct','top')[1], BLUE, 0.9);
+        arw(be('rPol','bottom')[0],be('rPol','bottom')[1], be('rAct','top')[0],be('rAct','top')[1], RED,  0.9);
+        box('bAct', BLUE, 1, true, 'a_B ↑', null);
+        box('rAct', RED,  1, true, 'a_R ↓', null);
+        lbl('nezávislé rozhodnutia', 410, 215, GREY, 0.6, false, 10.5);
+        break;
+
+      case 3: /* Odmena */
+        box('rew', GREEN, 1, true, 'R = −0.016', 'skupinová odmena');
+        /* šípy do oboch agentov */
+        arw(be('rew','left')[0],  be('rew','left')[1],  bc('bObs')[0]+50, bc('bObs')[1], GREEN, 0.75);
+        arw(be('rew','right')[0], be('rew','right')[1], bc('rObs')[0]-50, bc('rObs')[1], GREEN, 0.75);
+        lbl('← jedna odmena pre celý tím →', 410, 110, GREEN, 0.65, false, 11);
+        lbl('tím prežil krok bez penalizácie', 410, 215, GREY, 0.6, false, 10.5);
+        break;
+
+      case 4: /* Kritik */
+        box('crit', PURPLE, 1, true, 'Kritik', 'V(s_B,a_B,s_R,a_R)');
+        box('rew',  GREEN,  0.7, false, 'R', 'skupinová');
+        box('bObs', BLUE,   0.65, false, 'obs_B', null);
+        box('rObs', RED,    0.65, false, 'obs_R', null);
+        box('bAct', BLUE,   0.65, false, 'a_B',   null);
+        box('rAct', RED,    0.65, false, 'a_R',   null);
+        arw(be('bObs','right')[0], be('bObs','right')[1], 310, 115, BLUE,   0.9);
+        arw(be('rObs','left')[0],  be('rObs','left')[1],  510, 115, RED,    0.9);
+        arw(be('bAct','right')[0], be('bAct','right')[1], 310, 158, BLUE,   0.75);
+        arw(be('rAct','left')[0],  be('rAct','left')[1],  510, 158, RED,    0.75);
+        arw(be('rew','bottom')[0], be('rew','bottom')[1], be('crit','top')[0],be('crit','top')[1], GREEN, 0.9);
+        lbl('plný stav počas tréningu', bc('crit')[0], bc('crit')[1]+3, PURPLE, 0.75, false, 10);
+        break;
+
+      case 5: /* Credit assignment */
+        box('crit', PURPLE, 1, true,  'Kritik', 'attention → credit');
+        box('bPol', BLUE,   1, true,  'π_B', 'politika');
+        box('rPol', RED,    1, true,  'π_R', 'politika');
+        arw(310, 150, be('bPol','right')[0],be('bPol','right')[1], PURPLE, 0.95);
+        arw(510, 150, be('rPol','left')[0], be('rPol','left')[1],  PURPLE, 0.95);
+        /* α hodnoty pozdĺž šípov */
+        lbl('α_B = 0.63', 210, 128, BLUE,   1.0, true, 13);
+        lbl('α_R = 0.37', 610, 128, RED,    1.0, true, 13);
+        lbl('kontrafaktuálna zásluha', bc('crit')[0], bc('crit')[1]+3, PURPLE, 0.7, false, 10);
+        break;
+
+      case 6: /* Aktualizácia */
+        box('bPol', BLUE, 1, true, 'π_B', 'politika');
+        box('rPol', RED,  1, true, 'π_R', 'politika');
+        lbl('✓  ΔW_B  =  α_B · ∇J', bc('bPol')[0], bc('bPol')[1]+2, BLUE, 1.0, true, 12);
+        lbl('✓  ΔW_R  =  α_R · ∇J', bc('rPol')[0], bc('rPol')[1]+2, RED,  1.0, true, 12);
+        lbl('úprava úmerná zásluhe', 410, 215, GREY, 0.6, false, 10.5);
+        break;
+    }
+  }
+
+  function updateUI() {
+    var badge = document.getElementById('mapoca-phase-badge');
+    var num   = document.getElementById('mapoca-phase-num');
+    var desc  = document.getElementById('mapoca-phase-desc');
+    if (badge) badge.textContent = PHASES[phase];
+    if (num)   num.textContent   = (phase+1)+'/'+PHASE_COUNT;
+    if (desc)  desc.textContent  = FOOTNOTES[phase];
+    var prev = document.getElementById('mapocaPrevBtn');
+    var next = document.getElementById('mapocaNextBtn');
+    if (prev) prev.disabled = (phase === 0);
+    if (next) next.disabled = (phase === PHASE_COUNT - 1);
+  }
+
+  function initCanvas() {
+    if (initialized) return;
+    initialized = true;
+    canvas = document.getElementById('mapocaCanvas');
+    if (!canvas) return;
+    ctx = canvas.getContext('2d');
+    updateUI();
+    drawPhase();
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    document.getElementById('mapocaPrevBtn') &&
+      document.getElementById('mapocaPrevBtn').addEventListener('click', function () {
+        if (!initialized) initCanvas();
+        if (phase > 0) { phase--; updateUI(); drawPhase(); }
+      });
+
+    document.getElementById('mapocaNextBtn') &&
+      document.getElementById('mapocaNextBtn').addEventListener('click', function () {
+        if (!initialized) initCanvas();
+        if (phase < PHASE_COUNT - 1) { phase++; updateUI(); drawPhase(); }
+      });
+
+    document.querySelectorAll('.sub-tab[data-sub="coop-teoria"]').forEach(function (btn) {
+      btn.addEventListener('click', function () { setTimeout(initCanvas, 60); });
+    });
+  });
+
+})();
+</script>
+
+</body>
+</html>
