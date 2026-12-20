@@ -29,98 +29,116 @@
   var ADMIN = false; try { ADMIN = localStorage.getItem("rl_admin") === "1"; } catch (e) {}
   var SKIP = params.has("noquiz") || ADMIN;
 
-  /* ─── Otázky (poradie aj možnosti sú pri oboch kvízoch rovnaké) ─── */
+  /* ─── Otázky (poradie aj možnosti sú pri oboch kvízoch rovnaké; správna odpoveď je na rôznych miestach) ─── */
   var Q = [
     { sk: "Čo je v posilňovanom učení odmena?",
       en: "What is a reward in reinforcement learning?",
-      o: { sk: ["Správna odpoveď, ktorú učiteľ priradí ku každému vstupu", "Číselný signál, ktorý agent dostane od prostredia po svojej akcii", "Počet krokov, ktoré agent urobil", "Rýchlosť, akou sa sieť učí"],
-           en: ["The correct answer a teacher attaches to every input", "A numerical signal the agent receives from the environment after its action", "The number of steps the agent has taken", "The speed at which the network learns"] },
+      o: { sk: ["Číselný odhad, ako dobrý je stav z dlhodobého hľadiska", "Číselný signál od prostredia, ktorý hodnotí akciu agenta", "Číselný signál od učiteľa, ktorý určuje správnu akciu v stave", "Pravdepodobnosť, s akou agent v stave zvolí danú akciu"],
+           en: ["A numerical estimate of how good a state is in the long run", "A numerical signal from the environment that evaluates the agent's action", "A numerical signal from a teacher that gives the correct action in a state", "The probability with which the agent chooses a given action in a state"] },
       a: 1,
       e: { sk: "Odmena je číselná spätná väzba od prostredia. Agent nedostáva správne odpovede, iba odmeny.", en: "A reward is numerical feedback from the environment. The agent never gets correct answers, only rewards." } },
     { sk: "Čo je politika agenta?",
       en: "What is an agent's policy?",
-      o: { sk: ["Zoznam pravidiel, ktoré programátor napísal ručne", "Mapa prostredia", "Predpis, ktorý pre každý stav určuje, akú akciu (alebo s akou pravdepodobnosťou) agent zvolí", "Súčet všetkých odmien v epizóde"],
-           en: ["A list of rules written by hand by a programmer", "A map of the environment", "A rule that says, for every state, which action (or with what probability) the agent chooses", "The sum of all rewards in an episode"] },
+      o: { sk: ["Odhad celkovej budúcej odmeny, ktorú agent získa zo stavu", "Model prostredia, ktorý predpovedá nasledujúci stav po akcii", "Zobrazenie stavov na pravdepodobnosti akcií, ktoré agent volí", "Súčet odmien, ktoré agent získal počas jednej epizódy"],
+           en: ["An estimate of the total future reward the agent gets from a state", "A model of the environment that predicts the next state after an action", "A mapping from states to the probabilities of the actions the agent chooses", "The sum of the rewards the agent received during one episode"] },
       a: 2,
       e: { sk: "Politika π(a|s) priraďuje stavu pravdepodobnosti akcií. V mriežke ju vidíš ako šípky.", en: "A policy π(a|s) assigns action probabilities to a state. In the grid you see it as arrows." } },
-    { sk: "Agent dostane odmenu iba po dosiahnutí cieľa, inak 0. Ako sa takáto odmena volá a čo spôsobuje?",
-      en: "The agent only gets a reward when it reaches the goal, otherwise 0. What is such a reward called and what does it cause?",
-      o: { sk: ["Hustá — učenie je rýchlejšie, lebo agent dostáva veľa spätnej väzby", "Riedka — učenie je zvyčajne pomalšie, lebo agent dlho nedostáva spätnú väzbu", "Riedka — agent sa nenaučí nič", "Príliš hustá — agent sa naučí blúdiť"],
-           en: ["Dense — learning is faster because the agent gets lots of feedback", "Sparse — learning is usually slower because the agent gets no feedback for a long time", "Sparse — the agent cannot learn anything", "Too dense — the agent learns to wander"] },
-      a: 1,
+    { sk: "Agent dostane odmenu len po dosiahnutí cieľa, inak 0. Aká je to odmena a aký to má dôsledok?",
+      en: "The agent only gets a reward when it reaches the goal, otherwise 0. What kind of reward is this and what does it cause?",
+      o: { sk: ["Riedka, agent musí cieľ najprv nájsť náhodou, preto je začiatok učenia pomalý", "Riedka, agent dostáva signál často, preto sa učí rýchlejšie ako pri hustej", "Hustá, agent musí cieľ najprv nájsť náhodou, preto je začiatok učenia pomalý", "Hustá, agent dostáva signál len v cieli, preto sa učí stabilnejšie"],
+           en: ["Sparse, the agent must first find the goal by chance, so the start of learning is slow", "Sparse, the agent gets a signal often, so it learns faster than with a dense reward", "Dense, the agent must first find the goal by chance, so the start of learning is slow", "Dense, the agent gets a signal only at the goal, so it learns more stably"] },
+      a: 0,
       e: { sk: "Riedka odmena je správna, ale agent musí cieľ najprv náhodou nájsť, kým dostane akýkoľvek signál.", en: "A sparse reward is correct, but the agent has to find the goal by chance before it gets any signal." } },
-    { sk: "Čo sa môže stať, ak agent dostáva za každý krok veľkú kladnú odmenu (napr. +0,5)?",
-      en: "What can happen if the agent gets a large positive reward for every step (e.g. +0.5)?",
-      o: { sk: ["Najrýchlejšie nájde najkratšiu cestu", "Môže sa naučiť blúdiť, lebo sa mu oplatí robiť veľa krokov", "Nič, výsledok sa nezmení", "Odmena sa automaticky zníži"],
-           en: ["It finds the shortest path fastest", "It may learn to wander, because taking many steps pays off", "Nothing, the result stays the same", "The reward is reduced automatically"] },
-      a: 1,
-      e: { sk: "Zle navrhnutá odmena motivuje nechcené správanie (angl. reward hacking).", en: "A badly designed reward motivates unwanted behaviour (reward hacking)." } },
+    { sk: "Čo sa môže stať, ak agent dostáva za každý krok kladnú odmenu +0,5 a epizóda sa končí v cieli?",
+      en: "What can happen if the agent gets a positive reward of +0.5 for every step and the episode ends at the goal?",
+      o: { sk: ["Agent sa naučí ísť k cieľu najkratšou cestou, lebo odmeny za kroky chce získať čo najskôr", "Hodnotová funkcia diverguje, lebo súčet odmien je neohraničený, a učenie sa zastaví", "Agent sa zameria na rýchle ukončenie epizódy, lebo dlhé epizódy zvyšujú rozptyl odmeny", "Agent sa môže naučiť epizódu predlžovať, lebo sa mu oplatí robiť viac krokov"],
+           en: ["The agent learns to take the shortest path to the goal, because it wants the step rewards as early as possible", "The value function diverges because the sum of rewards is unbounded, and learning stops", "The agent focuses on ending the episode quickly, because long episodes increase the variance of the reward", "The agent may learn to prolong the episode, because taking more steps pays off"] },
+      a: 3,
+      e: { sk: "Zle navrhnutá odmena motivuje nechcené správanie (angl. reward hacking): kým sa oplatí robiť kroky, agent sa cieľu vyhýba.", en: "A badly designed reward motivates unwanted behaviour (reward hacking): while steps pay off, the agent avoids the goal." } },
     { sk: "Čo znamená vysoká entropia politiky?",
       en: "What does a high policy entropy mean?",
-      o: { sk: ["Agent je si veľmi istý svojou akciou", "Agent váha medzi viacerými akciami — rozhodnutie je neisté", "Agent dosiahol cieľ", "Sieť je príliš veľká"],
-           en: ["The agent is very sure about its action", "The agent hesitates between several actions — the decision is uncertain", "The agent has reached the goal", "The network is too large"] },
+      o: { sk: ["Pravdepodobnosť je sústredená na jednu akciu, agent je takmer deterministický", "Pravdepodobnosti akcií sú rozptýlené, agent skúma viac", "Hodnotová funkcia sa medzi po sebe idúcimi krokmi výrazne mení", "Odmeny z jednotlivých epizód majú veľký rozptyl"],
+           en: ["The probability is concentrated on one action, the agent is almost deterministic", "The action probabilities are spread out, the agent explores more", "The value function changes strongly between consecutive steps", "The rewards of individual episodes have a large variance"] },
       a: 1,
       e: { sk: "Entropia meria neistotu rozdelenia pravdepodobností. Na začiatku tréningu je vysoká, neskôr klesá.", en: "Entropy measures the uncertainty of the probability distribution. It starts high and falls during training." } },
-    { sk: "Aký je rozdiel medzi prehľadávaním BFS a A*?",
-      en: "What is the difference between BFS and A* search?",
-      o: { sk: ["BFS používa odhad vzdialenosti k cieľu, A* nie", "Obidva nájdu najkratšiu cestu, ale A* vďaka odhadu vzdialenosti zvyčajne prehľadá menej buniek", "A* nájde vždy dlhšiu cestu ako BFS", "BFS ide stále jedným smerom do hĺbky"],
-           en: ["BFS uses a distance estimate to the goal, A* does not", "Both find the shortest path, but A* usually searches fewer cells thanks to the distance estimate", "A* always finds a longer path than BFS", "BFS keeps going in one direction as deep as possible"] },
-      a: 1,
+    { sk: "Aký je rozdiel medzi BFS a A*?",
+      en: "What is the difference between BFS and A*?",
+      o: { sk: ["A* nájde kratšiu cestu ako BFS, lebo používa heuristiku", "BFS využíva odhad vzdialenosti k cieľu, preto preskúma menej buniek", "Obe garantujú najkratšiu cestu len v mriežke bez prekážok", "Obe nájdu najkratšiu cestu, A* využíva heuristiku a zvyčajne preskúma menej buniek"],
+           en: ["A* finds a shorter path than BFS because it uses a heuristic", "BFS uses a distance estimate to the goal, so it searches fewer cells", "Both guarantee the shortest path only on a grid without obstacles", "Both find the shortest path, A* uses a heuristic and usually searches fewer cells"] },
+      a: 3,
       e: { sk: "A* je BFS usmerňované odhadom (Manhattanovská vzdialenosť), preto prehľadá menej buniek.", en: "A* is BFS guided by an estimate (Manhattan distance), so it searches fewer cells." } },
     { sk: "Čím sa natrénovaný RL agent líši od BFS pri hľadaní cesty?",
       en: "How does a trained RL agent differ from BFS when finding a path?",
-      o: { sk: ["Nič neprehľadáva, len použije naučenú politiku — ale nemá záruku najkratšej cesty", "Vždy nájde najkratšiu cestu", "Potrebuje poznať celú mapu", "Prehľadá všetky bunky mriežky"],
-           en: ["It does not search at all, it just uses the learned policy — but it has no guarantee of the shortest path", "It always finds the shortest path", "It needs to know the whole map", "It searches every cell of the grid"] },
+      o: { sk: ["Rozhoduje sa na základe naučenej politiky, preto nemá záruku najkratšej cesty", "Rozhoduje sa na základe odhadu vzdialenosti k cieľu, preto vždy nájde najkratšiu cestu", "Rozhoduje sa na základe prehľadania okolia do hĺbky, preto nájde aj cesty, ktoré BFS nenájde", "Rozhoduje sa na základe zapamätanej mapy z tréningu, preto nezvládne žiadne nové rozloženie prekážok"],
+           en: ["It decides using a learned policy, so it has no guarantee of the shortest path", "It decides using a distance estimate to the goal, so it always finds the shortest path", "It decides by searching its surroundings in depth, so it finds paths BFS cannot find", "It decides using a map memorised in training, so it cannot handle any new layout of obstacles"] },
       a: 0,
       e: { sk: "RL agent robí jedno vyhodnotenie siete na krok, ale optimálnosť nie je zaručená.", en: "The RL agent makes one network evaluation per step, but optimality is not guaranteed." } },
     { sk: "Prečo slepý agent potrebuje pamäť (LSTM)?",
       en: "Why does the blind agent need memory (LSTM)?",
-      o: { sk: ["Aby sa rýchlejšie hýbal", "Vidí iba okolie a rovnaký lokálny vstup nastane na rôznych miestach — pamäť uchová informáciu z minulých krokov", "Nemá žiadnu odmenu", "Má viac akcií ako ostatní agenti"],
-           en: ["To move faster", "It only sees its surroundings and the same local input occurs in many places — memory keeps information from earlier steps", "It receives no reward", "It has more actions than other agents"] },
-      a: 1,
+      o: { sk: ["Lokálny výhľad je zašumený, pamäť z neho odfiltruje chybné hodnoty", "Sieť s pamäťou má menej parametrov, preto sa učí rýchlejšie", "Rovnaký lokálny výhľad sa vyskytuje na rôznych miestach, pamäť pomáha situácie odlíšiť", "Pamäť uchováva predchádzajúce odmeny, aby agent vedel, koľko už získal"],
+           en: ["The local view is noisy, memory filters out the wrong values", "A network with memory has fewer parameters, so it learns faster", "The same local view occurs in many places, memory helps tell the situations apart", "Memory stores the previous rewards so the agent knows how much it has already received"] },
+      a: 2,
       e: { sk: "Pri čiastočnom pozorovaní (POMDP) samotný aktuálny vstup nestačí, preto sa používa rekurentná pamäť.", en: "With partial observation (POMDP) the current input alone is not enough, so recurrent memory is used." } },
-    { sk: "V čom je učenie viacerých agentov (MARL) ťažšie než jedného?",
+    { sk: "Prečo je učenie viacerých agentov (MARL) ťažšie než jedného?",
       en: "Why is multi-agent learning (MARL) harder than single-agent learning?",
-      o: { sk: ["Agenti nedostávajú odmeny", "Správanie ostatných agentov sa počas učenia mení, takže prostredie z pohľadu jedného agenta nie je stále", "Mriežka musí byť väčšia", "Nedajú sa použiť neurónové siete"],
-           en: ["Agents receive no rewards", "The other agents' behaviour changes during learning, so the environment is not stable from one agent's point of view", "The grid has to be larger", "Neural networks cannot be used"] },
+      o: { sk: ["Priestor akcií je vždy menší, preto sa agent nemá z čoho učiť", "Politiky ostatných agentov sa menia, preto prostredie pre jedného agenta nie je stacionárne", "Počet pozorovaní rastie exponenciálne, preto sa nedajú použiť neurónové siete", "Agenti sa musia učiť sekvenčne, jeden po druhom"],
+           en: ["The action space is always smaller, so the agent has nothing to learn from", "The other agents' policies change, so the environment is not stationary for a single agent", "The number of observations grows exponentially, so neural networks cannot be used", "Agents have to learn sequentially, one after another"] },
       a: 1,
       e: { sk: "Tento problém sa nazýva nestacionárnosť prostredia.", en: "This problem is called non-stationarity of the environment." } },
     { sk: "Čo je hra proti sebe (self-play)?",
       en: "What is self-play?",
-      o: { sk: ["Agent sa učí hraním proti starším verziám seba samého", "Hrajú dvaja ľudia", "Agent hrá len proti náhodnému súperovi", "Agent sa učí bez prostredia"],
-           en: ["The agent learns by playing against older versions of itself", "Two humans play", "The agent only plays against a random opponent", "The agent learns without an environment"] },
-      a: 0,
+      o: { sk: ["Agent hrá proti pevnému pravidlovému súperovi, ktorý sa nemení", "Dvaja agenti zdieľajú jednu politiku a majú spoločnú odmenu", "Agent hrá proti náhodnému súperovi a odmeny sa priemerujú", "Súper je kópia vlastnej politiky z minulosti, náročnosť rastie spolu s agentom"],
+           en: ["The agent plays against a fixed rule-based opponent that never changes", "Two agents share one policy and have a common reward", "The agent plays against a random opponent and the rewards are averaged", "The opponent is a copy of its own past policy, the difficulty grows with the agent"] },
+      a: 3,
       e: { sk: "Súper sa tak zlepšuje spolu s agentom a úloha zostáva primerane ťažká.", en: "The opponent improves together with the agent, so the task stays appropriately hard." } },
     { sk: "V kooperatívnej úlohe dostanú oba agenti spoločnú odmenu. Aký problém z toho vzniká?",
       en: "In a cooperative task both agents get a shared reward. What problem does this create?",
-      o: { sk: ["Ťažko zistiť, aký podiel úspechu patrí ktorému agentovi (priraďovanie zásluh)", "Agenti sa nemôžu hýbať", "Odmena je vždy nulová", "Hra sa stane súťažnou"],
-           en: ["It is hard to tell how much of the success belongs to which agent (credit assignment)", "The agents cannot move", "The reward is always zero", "The game becomes competitive"] },
+      o: { sk: ["Z celkovej odmeny sa ťažko určí, ktorý agent a ktorá akcia k úspechu prispeli", "Agenti musia hrať rovnakú rolu, preto sa nedokážu špecializovať", "Spoločná odmena je vždy riedka, preto sa učenie nezačne", "Agenti si navzájom prepisujú váhy siete, takže sa politiky zmiešajú"],
+           en: ["It is hard to tell from the total reward which agent and which action contributed to success", "Agents must play the same role, so they cannot specialise", "A shared reward is always sparse, so learning never starts", "Agents overwrite each other's network weights, so the policies get mixed"] },
       a: 0,
-      e: { sk: "MA-POCA to rieši centralizovaným kritikom a kontrafaktuálnou výhodou.", en: "MA-POCA solves it with a centralized critic and a counterfactual advantage." } },
+      e: { sk: "Ide o priraďovanie zásluh (angl. credit assignment). MA-POCA ho rieši centralizovaným kritikom a kontrafaktuálnou výhodou.", en: "This is credit assignment. MA-POCA solves it with a centralized critic and a counterfactual advantage." } },
     { sk: "Čo vyjadruje hodnotenie ELO?",
       en: "What does an ELO rating express?",
-      o: { sk: ["Počet krokov v epizóde", "Relatívnu silu hráča alebo agenta odhadnutú z výsledkov zápasov", "Rýchlosť učenia", "Veľkosť neurónovej siete"],
-           en: ["The number of steps in an episode", "The relative strength of a player or agent estimated from match results", "The learning speed", "The size of the neural network"] },
+      o: { sk: ["Priemernú odmenu agenta za epizódu počas celého tréningu", "Poradie agenta podľa celkového počtu výhier v zápasoch", "Relatívnu silu agenta odhadnutú z výsledkov zápasov proti súperom", "Mieru, s akou sa politika agenta mení medzi aktualizáciami"],
+           en: ["The agent's average reward per episode over the whole training", "The agent's rank by the total number of wins in matches", "The agent's relative strength estimated from match results against opponents", "The degree to which the agent's policy changes between updates"] },
+      a: 2,
+      e: { sk: "Víťazstvo nad silnejším súperom zvýši ELO viac než víťazstvo nad slabším.", en: "Beating a stronger opponent raises ELO more than beating a weaker one." } },
+    { sk: "Čo robí v PPO orezávanie (clip) pomeru pravdepodobností s parametrom ε?",
+      en: "What does clipping the probability ratio with parameter ε do in PPO?",
+      o: { sk: ["Obmedzuje odmenu z jedného kroku na interval [1−ε, 1+ε]", "Zaručuje, že agent vyberie akciu s najvyššou pravdepodobnosťou", "Zdola obmedzuje entropiu politiky, aby agent stále skúmal", "Obmedzuje, ako veľmi sa môže nová politika odchýliť od starej v jednej aktualizácii"],
+           en: ["It limits the reward of a single step to the interval [1−ε, 1+ε]", "It guarantees that the agent picks the action with the highest probability", "It bounds the policy entropy from below so the agent keeps exploring", "It limits how far the new policy may deviate from the old one in a single update"] },
+      a: 3,
+      e: { sk: "Pomer pravdepodobností novej a starej politiky sa orezáva na [1−ε, 1+ε], takže jedna aktualizácia politiku príliš nezmení (v aplikácii ε = 0,2).", en: "The ratio of the new to the old policy probability is clipped to [1−ε, 1+ε], so a single update cannot change the policy too much (ε = 0.2 in the application)." } },
+    { sk: "Agent s očakávanou pravdepodobnosťou výhry E = 0,9 vyhrá (W = 1). Ako sa zmení jeho ELO podľa ΔE = K · (W − E)?",
+      en: "An agent with an expected win probability E = 0.9 wins (W = 1). How does its ELO change according to ΔE = K · (W − E)?",
+      o: { sk: ["Vzrastie o 0,9·K, lebo sa pripočíta pravdepodobnosť výhry", "Vzrastie o 0,1·K, lebo výhra bola veľmi pravdepodobná", "Nezmení sa, lebo výhra bola s vysokou pravdepodobnosťou očakávaná", "Vzrastie o 1,9·K, lebo sa sčíta výsledok aj pravdepodobnosť"],
+           en: ["It rises by 0.9·K, because the win probability is added", "It rises by 0.1·K, because the win was very likely", "It does not change, because the win was expected with high probability", "It rises by 1.9·K, because the result and the probability are added"] },
       a: 1,
-      e: { sk: "Víťazstvo nad silnejším súperom zvýši ELO viac než víťazstvo nad slabším.", en: "Beating a stronger opponent raises ELO more than beating a weaker one." } }
+      e: { sk: "ΔE = K·(1 − 0,9) = 0,1·K. Očakávaná výhra prinesie málo, prekvapivá výhra by priniesla veľa.", en: "ΔE = K·(1 − 0.9) = 0.1·K. An expected win brings little, a surprising win would bring a lot." } }
   ];
 
-  /* Poloha správnej odpovede: pevne rozptýlená (rovnaká pri vstupnom aj výstupnom kvíze) */
-  (function spread() {
-    var target = [1, 2, 0, 3, 1, 0, 2, 3, 0, 1, 3, 2];
-    Q.forEach(function (q, i) {
-      var t = target[i], c = q.a;
-      if (t === c) return;
-      ["sk", "en"].forEach(function (l) { var o = q.o[l]; var tmp = o[t]; o[t] = o[c]; o[c] = tmp; });
-      q.a = t;
-    });
-  })();
+  /* ─── Úvodné otázky o účastníkovi (len vo vstupnom kvíze, nehodnotia sa).
+         Do Google Formulára sa posiela slovenský text možnosti, aby bol v Tabuľke čitateľný. ─── */
+  var PROFILE = [
+    { key: "gender", sk: "Pohlavie", en: "Gender",
+      o: { sk: ["Žena", "Muž", "Iné", "Nechcem uviesť"], en: ["Female", "Male", "Other", "Prefer not to say"] } },
+    { key: "age", sk: "Vek", en: "Age",
+      o: { sk: ["do 18", "18–24", "25–34", "35–44", "45–54", "55 a viac", "Nechcem uviesť"], en: ["under 18", "18–24", "25–34", "35–44", "45–54", "55 or more", "Prefer not to say"] } },
+    { key: "education", sk: "Najvyššie dosiahnuté vzdelanie", en: "Highest level of education",
+      o: { sk: ["Základné", "Stredoškolské", "Vysokoškolské", "Nechcem uviesť"], en: ["Primary", "Secondary", "University", "Prefer not to say"] } },
+    { key: "field", sk: "Oblasť vzdelania", en: "Field of education",
+      o: { sk: ["Informatika a IT", "Matematika, fyzika a inžinierstvo", "Prírodné vedy a medicína", "Ekonómia a manažment", "Humanitné, sociálne a právo", "Pedagogika a umenie", "Iná", "Nechcem uviesť"],
+           en: ["Computer science and IT", "Mathematics, physics and engineering", "Natural sciences and medicine", "Economics and management", "Humanities, social sciences and law", "Education and arts", "Other", "Prefer not to say"] } },
+    { key: "work", sk: "Oblasť aktuálnej práce", en: "Current field of work",
+      o: { sk: ["IT (vývoj softvéru, dáta, AI)", "Priemysel a výroba", "Stavebníctvo a architektúra", "Zdravotníctvo a sociálne služby", "Školstvo a veda", "Ekonomika, financie a právo", "Obchod a služby", "Doprava a logistika", "Umenie, médiá a kreatívne odvetvia", "Verejná správa", "Študent", "Nepracujem", "Iná", "Nechcem uviesť"],
+           en: ["IT (software development, data, AI)", "Industry and manufacturing", "Construction and architecture", "Healthcare and social services", "Education and science", "Economics, finance and law", "Trade and services", "Transport and logistics", "Arts, media and creative industries", "Public administration", "Student", "Not working", "Other", "Prefer not to say"] } }
+  ];
 
   /* ─── Texty používateľského rozhrania kvízu ─── */
   var U = {
     sk: {
-      titlePre: "Vstupný kvíz", titlePost: "Záverečný kvíz",
-      leadPre: "Aplikácia je súčasťou diplomovej práce o posilňovanom učení. Pred jej použitím vyplň krátky kvíz (12 otázok, asi 5 minút). Zisťujeme, čo už vieš — neznámu odpoveď neháduj, vyber „Neviem“. Po prejdení všetkých záložiek ťa čaká rovnaký kvíz, aby sme zistili, čo ti aplikácia dala.",
+      titlePre: "Vstupný kvíz", titlePost: "Záverečný kvíz", aboutYou: "O tebe (nehodnotí sa)",
+      leadPre: "Aplikácia je súčasťou diplomovej práce o posilňovanom učení. Pred jej použitím vyplň krátky kvíz (niekoľko otázok o tebe a 14 vedomostných otázok, asi 8 minút). Zisťujeme, čo už vieš — neznámu odpoveď neháduj, vyber „Neviem“. Po prejdení všetkých záložiek ťa čaká rovnaký kvíz, aby sme zistili, čo ti aplikácia dala.",
       leadPost: "Rovnaké otázky ako na začiatku. Ak odpoveď nepoznáš, vyber „Neviem“.",
       privacy: "Kvíz je anonymný. Ukladáme len odpovede, náhodný kód účastníka, jazyk, čas vyplnenia a čas strávený v aplikácii — žiadne osobné údaje.",
       selfRating: "Ako dobre poznáš posilňované učenie? (1 = vôbec, 5 = veľmi dobre)",
@@ -135,8 +153,8 @@
       close: "Zavrieť", done: "Záverečný kvíz je vyplnený ✓", correct: "správne", wrong: "nesprávne", unknown: "neviem", yourAnswer: "Tvoja odpoveď", rightAnswer: "Správna odpoveď"
     },
     en: {
-      titlePre: "Entry quiz", titlePost: "Final quiz",
-      leadPre: "This application is part of a diploma thesis on reinforcement learning. Before using it, please complete a short quiz (12 questions, about 5 minutes). We want to know what you already know — do not guess, choose “I don't know”. After you have visited all tabs you will be asked the same quiz again to measure what the application gave you.",
+      titlePre: "Entry quiz", titlePost: "Final quiz", aboutYou: "About you (not scored)",
+      leadPre: "This application is part of a diploma thesis on reinforcement learning. Before using it, please complete a short quiz (a few questions about you and 14 knowledge questions, about 8 minutes). We want to know what you already know — do not guess, choose “I don't know”. After you have visited all tabs you will be asked the same quiz again to measure what the application gave you.",
       leadPost: "The same questions as at the beginning. If you do not know an answer, choose “I don't know”.",
       privacy: "The quiz is anonymous. We only store the answers, a random participant code, the language, the completion time and the time spent in the application — no personal data.",
       selfRating: "How well do you know reinforcement learning? (1 = not at all, 5 = very well)",
@@ -202,7 +220,7 @@
     var rest = [], jobs = queue.map(function (rec) {
       var body = new URLSearchParams();
       Object.keys(CFG.FIELDS).forEach(function (k) {
-        if (rec[k] !== undefined && rec[k] !== null) body.append(CFG.FIELDS[k], String(rec[k]));
+        if (CFG.FIELDS[k] && rec[k] !== undefined && rec[k] !== null) body.append(CFG.FIELDS[k], String(rec[k]));
       });
       return fetch(CFG.FORM_URL, { method: "POST", mode: "no-cors", body: body })
         .then(function () { return true; }, function () { rest.push(rec); return false; });
@@ -223,7 +241,8 @@
   function openQuiz(phase) {
     if (overlay) overlay.remove();
     var draft = ss(K.draft) || {};
-    if (draft.phase !== phase) draft = { phase: phase, ans: {}, self: null, use: null, fb: "" };
+    if (draft.phase !== phase) draft = { phase: phase, ans: {}, self: null, use: null, fb: "", prof: {} };
+    if (!draft.prof) draft.prof = {};
     var t0 = draft.t0 || Date.now(); draft.t0 = t0; ss(K.draft, draft);
 
     var html = '<div class="quiz-overlay" role="dialog" aria-modal="true"><div class="quiz-card">' + langBar() +
@@ -232,6 +251,16 @@
       '<p class="quiz-note">' + T_.privacy + '</p>' +
       '<div class="quiz-progress"><i id="qzBar"></i></div><div class="quiz-note" id="qzCount"></div>';
 
+    if (phase === "pre") {
+      html += '<div class="quiz-q"><div class="quiz-q-text" style="font-size:1rem">' + T_.aboutYou + '</div></div>';
+      PROFILE.forEach(function (pq) {
+        html += '<div class="quiz-q"><div class="quiz-q-text">' + esc(pq[LANG]) + '</div>';
+        pq.o[LANG].forEach(function (opt, j) {
+          html += '<label class="quiz-opt"><input type="radio" name="p_' + pq.key + '" value="' + j + '"' + (String(draft.prof[pq.key]) === String(j) ? " checked" : "") + '><span>' + esc(opt) + '</span></label>';
+        });
+        html += '</div>';
+      });
+    }
     html += '<div class="quiz-q"><div class="quiz-q-text">' + T_.selfRating + '</div><div class="quiz-scale">';
     for (var s = 1; s <= 5; s++) html += '<label><input type="radio" name="self" value="' + s + '"' + (draft.self == s ? " checked" : "") + '> ' + s + '</label>';
     html += '</div></div>';
@@ -257,7 +286,8 @@
     document.documentElement.style.overflow = "hidden";
 
     function collect() {
-      var d = { phase: phase, ans: {}, self: null, use: null, fb: "", t0: t0 };
+      var d = { phase: phase, ans: {}, self: null, use: null, fb: "", t0: t0, prof: {} };
+      PROFILE.forEach(function (pq) { var c = overlay.querySelector('input[name="p_' + pq.key + '"]:checked'); if (c) d.prof[pq.key] = Number(c.value); });
       var r = overlay.querySelector('input[name="self"]:checked'); d.self = r ? Number(r.value) : null;
       Q.forEach(function (_, i) { var c = overlay.querySelector('input[name="q' + i + '"]:checked'); if (c) d.ans[i] = c.value; });
       var u = overlay.querySelector('input[name="use"]:checked'); d.use = u ? Number(u.value) : null;
@@ -281,7 +311,8 @@
     overlay.querySelector("#qzSubmit").addEventListener("click", function () {
       var d = collect();
       var okPost = phase === "pre" || d.use !== null;
-      if (Object.keys(d.ans).length < Q.length || d.self === null || !okPost) {
+      var okProf = phase !== "pre" || PROFILE.every(function (pq) { return d.prof[pq.key] !== undefined; });
+      if (Object.keys(d.ans).length < Q.length || d.self === null || !okPost || !okProf) {
         overlay.querySelector("#qzErr").textContent = T_.missing; return;
       }
       var score = 0, ansStr = [];
@@ -291,6 +322,7 @@
         answers: ansStr.join(";"), selfRating: d.self, usefulness: d.use === null ? "" : d.use,
         duration: Math.round((Date.now() - t0) / 1000), feedback: d.fb || "", timestamp: new Date().toISOString()
       };
+      if (phase === "pre") PROFILE.forEach(function (pq) { rec[pq.key] = pq.o.sk[d.prof[pq.key]]; });
       var tf = timeFields(); rec.timeApp = tf.timeApp; rec.timePages = tf.timePages;
       ls(phase === "pre" ? K.pre : K.post, rec);
       try { sessionStorage.removeItem(K.draft); } catch (e) {}

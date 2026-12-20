@@ -24,7 +24,14 @@ window.QUIZ_CONFIG = {
     feedback:    "entry.1208296773",   // voľný komentár
     timestamp:   "entry.1598895530",   // čas odoslania (ISO)
     timeApp:     "entry.1799478207",   // aktívny čas v aplikácii v sekundách (do odoslania kvízu)
-    timePages:   "entry.1811205010"    // čas po záložkách, napr. training:120;network:45;...
+    timePages:   "entry.1811205010",    // čas po záložkách, napr. training:120;network:45;...
+    // Úvodné otázky (posielajú sa len pri vstupnom kvíze) — sem vlož entry.NNN z nových polí formulára.
+    // Kým je pole prázdne (""), odpoveď sa neodošle.
+    gender:      "entry.1435568332",   // pohlavie
+    age:         "entry.997419311",   // vek (interval)
+    education:   "entry.1044449465",   // najvyššie vzdelanie
+    field:       "entry.82603900",   // oblasť vzdelania
+    work:        "entry.1009214282"    // oblasť aktuálnej práce
   },
-  VERSION: "1"
+  VERSION: "2"
 };
