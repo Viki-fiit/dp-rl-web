@@ -21,7 +21,12 @@
   }
 
   var params = new URLSearchParams(location.search);
-  if (params.get("quiz") === "reset") { try { Object.keys(K).forEach(function (k) { localStorage.removeItem(K[k]); }); } catch (e) {} }
+  if (params.get("quiz") === "reset") {
+    try { Object.keys(K).forEach(function (k) { localStorage.removeItem(K[k]); }); } catch (e) {}
+    /* Reset sa vykoná len raz: parameter sa hneď odstráni z adresy, aby ho nezopakovalo
+       ani prepnutie jazyka (to stránku znova načíta s rovnakou adresou). */
+    try { var cu = new URL(location.href); cu.searchParams.delete("quiz"); history.replaceState(null, "", cu.toString()); } catch (e) {}
+  }
   /* Režim správcu: ?admin zapne (uloží sa v tomto prehliadači), ?admin=off vypne.
      V ňom sa kvíz nezobrazuje, nemeria sa čas a nič sa neodosiela. ?noquiz platí len pre jedno načítanie. */
   if (params.get("admin") === "off") { try { localStorage.removeItem("rl_admin"); } catch (e) {} }
